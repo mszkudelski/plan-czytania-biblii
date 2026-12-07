@@ -95,22 +95,51 @@ export function saveCredentials(credentials: Credentials) {
   localStorage.setItem(CREDENTIALS_KEY, JSON.stringify(credentials));
 }
 
+function isCredentials(value: unknown): value is Credentials {
+  if (!value || typeof value !== "object") return false;
+  const credentials = value as Partial<Credentials>;
+  return typeof credentials.groupId === "string" &&
+    typeof credentials.memberId === "string" &&
+    typeof credentials.token === "string";
+}
+
 export function loadCredentials(): Credentials | null {
   try {
-    const value = JSON.parse(localStorage.getItem(CREDENTIALS_KEY) ?? "null");
-    if (
-      !value ||
-      typeof value !== "object" ||
-      typeof value.groupId !== "string" ||
-      typeof value.memberId !== "string" ||
-      typeof value.token !== "string"
-    ) {
-      return null;
-    }
-    return value as Credentials;
+    const value: unknown = JSON.parse(localStorage.getItem(CREDENTIALS_KEY) ?? "null");
+    return isCredentials(value) ? value : null;
   } catch {
     return null;
   }
+}
+
+export type SavedPlan = { credentials: Credentials; name: string };
+export const SAVED_PLANS_KEY = "plan-czytania-biblii-saved-plans";
+
+export function loadSavedPlans(): SavedPlan[] {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(SAVED_PLANS_KEY) ?? "[]");
+    if (!Array.isArray(value)) return [];
+    return value.filter((plan): plan is SavedPlan =>
+      plan && typeof plan.name === "string" && isCredentials(plan.credentials));
+  } catch {
+    return [];
+  }
+}
+
+export function rememberPlan(credentials: Credentials, name?: string): SavedPlan[] {
+  const plans = loadSavedPlans();
+  const index = plans.findIndex(plan => plan.credentials.groupId === credentials.groupId);
+  const plan = { credentials, name: name ?? plans[index]?.name ?? "Zapisany plan" };
+  if (index === -1) plans.push(plan);
+  else plans[index] = plan;
+  localStorage.setItem(SAVED_PLANS_KEY, JSON.stringify(plans));
+  return plans;
+}
+
+export function forgetPlan(groupId: string): SavedPlan[] {
+  const plans = loadSavedPlans().filter(plan => plan.credentials.groupId !== groupId);
+  localStorage.setItem(SAVED_PLANS_KEY, JSON.stringify(plans));
+  return plans;
 }
 
 export function clearCredentials() {

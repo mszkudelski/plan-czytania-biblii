@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearSession,
+  forgetPlan,
+  loadCredentials,
+  loadSavedPlans,
+  rememberPlan,
+  saveCredentials,
+  SAVED_PLANS_KEY,
   createRecoveryCode,
   createMemberAccess,
   updateMemberRole,
@@ -177,3 +183,49 @@ describe("remote session API", () => {
   });
 });
 
+
+describe("saved plans on this device", () => {
+  let storage: Map<string, string>;
+
+  beforeEach(() => {
+    storage = new Map();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+  });
+
+  it("keeps a legacy active profile and adds a second plan without replacing it", () => {
+    saveCredentials(credentials);
+    const previous = loadCredentials();
+    expect(previous).toEqual(credentials);
+    expect(loadSavedPlans()).toEqual([]);
+    rememberPlan(previous!, "Pierwszy plan");
+    const second = { ...credentials, groupId: "group-2", token: "token-2" };
+    rememberPlan(second, "Drugi plan");
+    saveCredentials(second);
+    expect(loadCredentials()).toEqual(second);
+    expect(loadSavedPlans()).toEqual([
+      { credentials, name: "Pierwszy plan" },
+      { credentials: second, name: "Drugi plan" },
+    ]);
+  });
+
+  it("refreshes credentials for a known plan and forgets only the chosen plan", () => {
+    rememberPlan(credentials, "Pierwszy plan");
+    const second = { ...credentials, groupId: "group-2" };
+    rememberPlan(second, "Drugi plan");
+    const updated = { ...credentials, token: "updated" };
+    expect(rememberPlan(updated)[0]).toEqual({ credentials: updated, name: "Pierwszy plan" });
+    expect(forgetPlan(credentials.groupId)).toEqual([{ credentials: second, name: "Drugi plan" }]);
+  });
+
+  it("ignores corrupt entries without dropping other saved plans", () => {
+    const valid = { credentials, name: "Pierwszy plan" };
+    storage.set(SAVED_PLANS_KEY, JSON.stringify([null, { name: "Uszkodzony" }, valid]));
+    expect(loadSavedPlans()).toEqual([valid]);
+    storage.set(SAVED_PLANS_KEY, "{");
+    expect(loadSavedPlans()).toEqual([]);
+  });
+});
