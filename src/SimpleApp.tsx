@@ -31,17 +31,22 @@ import {
   createGroup,
   createSessionTransfer,
   ensureInvite,
+  forgetPlan,
   getGroup,
   joinGroup,
   includeSkippedReadings,
   loadCredentials,
+  loadSavedPlans,
   redeemSessionTransfer,
+  rememberPlan,
   removeMember,
   saveCredentials,
   saveSession,
   restoreSession,
   updateProgress,
   updateMemberRole,
+  SAVED_PLANS_KEY,
+  type SavedPlan,
 } from "./lib/api";
 import { parsePlanCsv } from "./lib/csv";
 import GroupAccessSettings from "./GroupAccessSettings";
@@ -262,13 +267,17 @@ export default function SimpleApp() {
     readSessionTransferFromHash(),
   );
   const [transferPurpose, setTransferPurpose] = useState<"recovery" | "pairing">(() => /^#restore=/i.test(window.location.hash) ? "recovery" : "pairing");
-  const [credentials, setCredentials] = useState<Credentials | null>(() =>
-    loadCredentials(),
-  );
-  const [initialCachedGroup] = useState(() => {
-    const savedCredentials = loadCredentials();
-    return savedCredentials ? loadCachedGroup(savedCredentials.groupId) : null;
+  const [savedPlans, setSavedPlans] = useState(loadSavedPlans);
+  const [credentials, setCredentials] = useState<Credentials | null>(() => {
+    const reminderPlan = new URLSearchParams(window.location.search).get("reading");
+    const saved = !joinInvite && !transferCode &&
+      savedPlans.find(plan => plan.credentials.groupId === reminderPlan);
+    return saved ? saved.credentials : loadCredentials();
   });
+  const activeCredentials = useRef(credentials);
+  const [initialCachedGroup] = useState(() =>
+    credentials ? loadCachedGroup(credentials.groupId) : null,
+  );
   const [group, setGroup] = useState<Group | null>(
     () => initialCachedGroup?.group ?? null,
   );
@@ -281,7 +290,9 @@ export default function SimpleApp() {
   const [error, setError] = useState("");
   const [syncMessage, setSyncMessage] = useState("");
   const [accessView, setAccessView] = useState<"recover" | "transfer" | "admin" | null>(null);
+  const [joinEntry, setJoinEntry] = useState(false);
   const [retry, setRetry] = useState(0);
+  const sessionWrite = useRef<Promise<void>>(Promise.resolve());
   const skipSessionRestore = useRef(false);
   const groupWriteVersion = useRef(0);
   const latestGroup = useRef<Group | null>(initialCachedGroup?.group ?? null);
@@ -291,10 +302,18 @@ export default function SimpleApp() {
       setTransferCode(readSessionTransferFromHash());
       setTransferPurpose(/^#restore=/i.test(window.location.hash) ? "recovery" : "pairing");
       setJoinInvite(readJoinFromHash());
+      setJoinEntry(false);
       setAccessView(null);
     }
     window.addEventListener("hashchange", readAccessLink);
-    return () => window.removeEventListener("hashchange", readAccessLink);
+    const syncSavedPlans = (event: StorageEvent) => {
+      if (event.key === SAVED_PLANS_KEY || event.key === null) setSavedPlans(loadSavedPlans());
+    };
+    window.addEventListener("storage", syncSavedPlans);
+    return () => {
+      window.removeEventListener("hashchange", readAccessLink);
+      window.removeEventListener("storage", syncSavedPlans);
+    };
   }, []);
 
   const setGroupAndCache = useCallback((nextGroup: Group) => {
@@ -306,9 +325,18 @@ export default function SimpleApp() {
   }, []);
 
   const commitGroup = useCallback((nextGroup: Group) => {
+    const active = activeCredentials.current;
+    if (active?.groupId !== nextGroup.id || active.memberId !== credentials?.memberId) return;
     groupWriteVersion.current++;
     setGroupAndCache(nextGroup);
-  }, [setGroupAndCache]);
+  }, [credentials?.memberId, setGroupAndCache]);
+
+  const saveActiveCredentials = useCallback((next: Credentials, name?: string) => {
+    saveCredentials(next);
+    activeCredentials.current = next;
+    setCredentials(next);
+    setSavedPlans(rememberPlan(next, name));
+  }, []);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -333,9 +361,8 @@ export default function SimpleApp() {
       setRefreshing(true);
       restoreSession()
         .then((session) => {
-          if (cancelled || !session) return;
-          saveCredentials(session.credentials);
-          setCredentials(session.credentials);
+          if (cancelled || !session || activeCredentials.current) return;
+          saveActiveCredentials(session.credentials, session.group.name);
           setGroupAndCache(session.group);
           setGroupVerified(true);
         })
@@ -365,11 +392,14 @@ export default function SimpleApp() {
     setRefreshing(true);
     setError("");
     setSyncMessage("");
-    saveSession(credentials)
+    const request = sessionWrite.current.then(() =>
+      cancelled ? null : saveSession(credentials),
+    );
+    sessionWrite.current = request.then(() => undefined, () => undefined);
+    request
       .then((session) => {
-        if (cancelled) return;
-        saveCredentials(session.credentials);
-        setCredentials(session.credentials);
+        if (cancelled || !session || activeCredentials.current !== credentials) return;
+        saveActiveCredentials(session.credentials, session.group.name);
         const current = latestGroup.current;
         const freshGroup = groupWriteVersion.current !== readWriteVersion && current?.id === session.group.id
           ? { ...session.group, chapterProgress: { ...session.group.chapterProgress, [credentials.memberId]: current.chapterProgress?.[credentials.memberId] ?? {} }, progress: { ...session.group.progress, [credentials.memberId]: current.progress[credentials.memberId] ?? {} } }
@@ -378,15 +408,14 @@ export default function SimpleApp() {
         setGroupVerified(true);
         if (joinInvite) {
           setJoinInvite(null);
-          if (window.location.hash) {
-            window.history.replaceState(null, "", window.location.pathname);
-          }
+          clearAccessLink();
         }
       })
       .catch((caught: unknown) => {
-        if (cancelled) return;
+        if (cancelled || activeCredentials.current !== credentials) return;
         if (caught instanceof ApiError && [401, 403, 404].includes(caught.status)) {
           clearCachedGroup(credentials.groupId);
+          latestGroup.current = null;
           setGroup(null);
           setCachedAt(null);
         } else if (hasVisibleGroup) {
@@ -415,30 +444,106 @@ export default function SimpleApp() {
     joinInvite?.groupId,
     retry,
     setGroupAndCache,
+    saveActiveCredentials,
   ]);
 
-  function enter(groupData: Group, nextCredentials: Credentials, isNew = false) {
-    if (isNew) startOnboarding(nextCredentials);
+  function clearAccessLink(clearReading = false) {
+    const url = new URL(window.location.href);
+    url.hash = "";
+    if (clearReading && url.searchParams.has("reading")) {
+      url.searchParams.delete("reading");
+      url.searchParams.delete("day");
+    }
+    if (url.href !== window.location.href) window.history.replaceState(null, "", url);
+  }
+
+  function dismissAccess(clearReading = false) {
     setAccessView(null);
-    saveCredentials(nextCredentials);
-    setCredentials(nextCredentials);
-    setGroupAndCache(groupData);
-    setGroupVerified(true);
-    setSyncMessage("");
+    setJoinEntry(false);
     setJoinInvite(null);
     setTransferCode(null);
-    if (window.location.hash) {
-      window.history.replaceState(null, "", window.location.pathname);
+    clearAccessLink(clearReading);
+  }
+
+  function enter(groupData: Group, nextCredentials: Credentials, isNew = false) {
+    const previous = activeCredentials.current;
+    if (previous && previous.groupId !== nextCredentials.groupId) {
+      rememberPlan(previous, latestGroup.current?.name);
+    }
+    if (isNew) startOnboarding(nextCredentials);
+    saveActiveCredentials(nextCredentials, groupData.name);
+    setGroupAndCache(groupData);
+    setGroupVerified(true);
+    setLoading(false);
+    setSyncMessage("");
+    dismissAccess(true);
+    window.scrollTo(0, 0);
+  }
+
+  function openSavedPlan(plan: SavedPlan) {
+    const next = plan.credentials;
+    const previous = activeCredentials.current;
+    if (previous && previous.groupId !== next.groupId) {
+      rememberPlan(previous, latestGroup.current?.name);
+    }
+    const cached = loadCachedGroup(next.groupId);
+    latestGroup.current = cached?.group ?? null;
+    setGroup(latestGroup.current);
+    setCachedAt(cached?.savedAt ?? null);
+    setGroupVerified(false);
+    setLoading(!cached);
+    setSyncMessage("");
+    setError("");
+    saveActiveCredentials(next, plan.name);
+    dismissAccess(true);
+    window.scrollTo(0, 0);
+  }
+
+  async function disconnectPlan(disableReminder: boolean) {
+    const current = activeCredentials.current;
+    if (!current) return;
+    activeCredentials.current = null;
+    setLoading(true);
+    const remaining = forgetPlan(current.groupId);
+    setSavedPlans(remaining);
+    clearCachedGroup(current.groupId);
+    clearCredentials();
+    const clear = sessionWrite.current.then(() => clearSession()).catch(() => undefined);
+    sessionWrite.current = clear;
+    const disable = disableReminder
+      ? notificationSettings(current, reminderDeviceId(), "disable").catch(() => undefined)
+      : Promise.resolve();
+    await Promise.all([clear, disable]);
+    if (activeCredentials.current) return;
+    if (remaining[0]) {
+      openSavedPlan(remaining[0]);
+    } else {
+      skipSessionRestore.current = true;
+      latestGroup.current = null;
+      setCredentials(null);
+      setGroup(null);
+      setCachedAt(null);
+      setRefreshing(false);
+      setError("");
+      setSyncMessage("");
     }
   }
 
-  const changeCredentials = useCallback((nextCredentials: Credentials) => {
-    saveCredentials(nextCredentials);
-    setCredentials(nextCredentials);
-  }, []);
+  const changeCredentials = useCallback((next: Credentials) => {
+    const active = activeCredentials.current;
+    if (active?.groupId !== next.groupId || active.memberId !== next.memberId) return;
+    saveActiveCredentials(next);
+  }, [saveActiveCredentials]);
 
   const canResumeInvite = Boolean(
     joinInvite && credentials?.groupId === joinInvite.groupId,
+  );
+
+  const savedInvite = joinInvite && savedPlans.find(plan => plan.credentials.groupId === joinInvite.groupId);
+  const currentName = group?.members?.find(member => member.id === credentials?.memberId)?.name;
+  const planPicker = credentials && (
+    <PlanPicker plans={savedPlans} groupId={credentials.groupId} groupName={group?.name}
+      onSelect={openSavedPlan} onJoin={() => setJoinEntry(true)} />
   );
 
   let content: React.ReactNode;
@@ -454,14 +559,16 @@ export default function SimpleApp() {
   } else if (joinInvite && !canResumeInvite) {
     content = (
       <JoinSetup
+        key={joinInvite.groupId + ":" + joinInvite.inviteToken}
         invite={joinInvite}
+        currentName={currentName}
+        hasCurrentPlan={Boolean(credentials)}
+        savedPlan={savedInvite || undefined}
+        onOpenSaved={openSavedPlan}
         onJoined={(group, credentials) => enter(group, credentials, true)}
         onRecover={() => setAccessView("recover")}
         onTransfer={() => setAccessView("transfer")}
-        onBack={() => {
-          setJoinInvite(null);
-          window.history.replaceState(null, "", window.location.pathname);
-        }}
+        onBack={() => dismissAccess()}
         theme={theme}
         onThemeChange={setTheme}
       />
@@ -475,14 +582,14 @@ export default function SimpleApp() {
         autoRedeem={transferPurpose === "pairing" && !credentials}
         hasCurrentProfile={Boolean(credentials)}
         onRecovered={enter}
-        onBack={() => {
-          setTransferCode(null);
-          window.history.replaceState(null, "", window.location.pathname);
-        }}
+        onBack={() => dismissAccess()}
         theme={theme}
         onThemeChange={setTheme}
       />
     );
+  } else if (joinEntry) {
+    content = <JoinEntrySetup onJoinInvite={invite => { setJoinEntry(false); setJoinInvite(invite); }}
+      onBack={() => dismissAccess()} backLabel="Wróć do planu" theme={theme} onThemeChange={setTheme} />;
   } else if (loading) {
     content = <div className="simple-loader">Wczytywanie…</div>;
   } else if (credentials && group) {
@@ -499,17 +606,8 @@ export default function SimpleApp() {
         refreshing={refreshing}
         syncMessage={syncMessage}
         onRefresh={() => setRetry((current) => current + 1)}
-        onLeave={async () => {
-          skipSessionRestore.current = true;
-          await notificationSettings(credentials, reminderDeviceId(), "disable").catch(() => undefined);
-          await clearSession().catch(() => undefined);
-          clearCachedGroup(credentials.groupId);
-          clearCredentials();
-          setCredentials(null);
-          setGroup(null);
-          setCachedAt(null);
-          setSyncMessage("");
-        }}
+        planPicker={planPicker}
+        onLeave={() => void disconnectPlan(true)}
       />
     );
   } else if (credentials) {
@@ -519,15 +617,8 @@ export default function SimpleApp() {
         onRecover={() => setAccessView("recover")}
         onTransfer={() => setAccessView("transfer")}
         onRetry={() => setRetry((current) => current + 1)}
-        onReset={() => {
-          clearCachedGroup(credentials.groupId);
-          clearCredentials();
-          setCredentials(null);
-          setGroup(null);
-          setCachedAt(null);
-          setError("");
-          setSyncMessage("");
-        }}
+        planPicker={planPicker}
+        onReset={() => void disconnectPlan(false)}
         theme={theme}
         onThemeChange={setTheme}
       />
@@ -548,7 +639,7 @@ export default function SimpleApp() {
   return (
     <Onboarding credentials={credentials} group={group} ready={groupVerified && !refreshing && !syncMessage}>
       <InstallApp />
-      <ReminderPrompt credentials={credentials} />
+      <ReminderPrompt key={credentials ? `${credentials.groupId}:${credentials.memberId}` : ""} credentials={credentials} />
       {content}
     </Onboarding>
   );
@@ -735,8 +826,52 @@ function InstallApp() {
   );
 }
 
+function PlanPicker({ plans, groupId, groupName, onSelect, onJoin }: {
+  plans: SavedPlan[];
+  groupId: string;
+  groupName?: string;
+  onSelect: (plan: SavedPlan) => void;
+  onJoin: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const currentLabel = groupName ?? plans.find(plan => plan.credentials.groupId === groupId)?.name ?? "Zapisany plan";
+  return (
+    <div className="plan-picker">
+      <button type="button" className="plan-picker-trigger" aria-haspopup="dialog"
+        onClick={() => dialog.current?.showModal()}>
+        <Icon name="plan" size={17} /> Moje plany
+      </button>
+      <dialog ref={dialog} className="plan-picker-dialog" aria-labelledby="plan-picker-title">
+        <header>
+          <h2 id="plan-picker-title">Moje plany</h2>
+          <button type="button" className="icon-button" aria-label="Zamknij"
+            onClick={() => dialog.current?.close()}><Icon name="close" /></button>
+        </header>
+        <ul className="plan-picker-list">
+          <li className="plan-picker-current" aria-current="true">
+            <strong>{currentLabel}</strong>
+            <span>Aktualny plan</span>
+          </li>
+          {plans.filter(plan => plan.credentials.groupId !== groupId).map(plan => (
+            <li key={plan.credentials.groupId}>
+              <button type="button" onClick={() => { dialog.current?.close(); onSelect(plan); }}>
+                <strong>{plan.name}</strong>
+                <Icon name="right" size={18} />
+              </button>
+            </li>
+          ))}
+        </ul>
+        <button type="button" className="main-button" onClick={() => { dialog.current?.close(); onJoin(); }}>
+          <Icon name="plus" size={18} /> Dołącz do kolejnego planu
+        </button>
+      </dialog>
+    </div>
+  );
+}
+
 function SessionRecovery({
   error,
+  planPicker,
   onRecover,
   onTransfer,
   onRetry,
@@ -745,6 +880,7 @@ function SessionRecovery({
   onThemeChange,
 }: {
   error: string;
+  planPicker: ReactNode;
   onRecover: () => void;
   onTransfer: () => void;
   onRetry: () => void;
@@ -768,6 +904,7 @@ function SessionRecovery({
           chwilę.
         </p>
         <div className="session-recovery-actions">
+          {planPicker}
           <button className="main-button" onClick={onRetry}>
             Spróbuj ponownie
           </button>
@@ -806,6 +943,10 @@ function formatCacheTime(value: string) {
 
 function JoinSetup({
   invite,
+  currentName,
+  hasCurrentPlan,
+  savedPlan,
+  onOpenSaved,
   onJoined,
   onRecover,
   onTransfer,
@@ -814,6 +955,10 @@ function JoinSetup({
   onThemeChange,
 }: {
   invite: JoinInvite;
+  currentName?: string;
+  hasCurrentPlan: boolean;
+  savedPlan?: SavedPlan;
+  onOpenSaved: (plan: SavedPlan) => void;
   onJoined: (group: Group, credentials: Credentials) => void;
   onRecover: () => void;
   onTransfer: () => void;
@@ -821,17 +966,18 @@ function JoinSetup({
   theme: Theme;
   onThemeChange: (theme: Theme) => void;
 }) {
-  const [name, setName] = useState("");
+  const [name, setName] = useState(currentName ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   const [readingStart, setReadingStart] = useState<ReadingStartChoice>("beginning");
   const [invitedGroup, setInvitedGroup] = useState<Group | null>(null);
   useEffect(() => {
+    if (savedPlan) return;
     let cancelled = false;
     getGroup(invite.groupId).then((value) => { if (!cancelled) setInvitedGroup(value); }).catch(() => undefined);
     return () => { cancelled = true; };
-  }, [invite.groupId]);
+  }, [invite.groupId, Boolean(savedPlan)]);
   const matchingName = invitedGroup?.members.some((member) =>
     normalizePersonName(member.name) === normalizePersonName(name),
   );
@@ -852,6 +998,21 @@ function JoinSetup({
     }
   }
 
+  if (savedPlan) return (
+    <main className="setup-page">
+      <div className="setup-box join-box">
+        <div className="setup-top">
+          <Brand />
+          <ThemeToggle theme={theme} onChange={onThemeChange} />
+        </div>
+        <h1>{savedPlan.name}</h1>
+        <p className="setup-description">Masz już zapisany dostęp do tego planu na tym urządzeniu.</p>
+        <button className="main-button" onClick={() => onOpenSaved(savedPlan)}>Otwórz plan</button>
+        <button className="link-button" onClick={onBack}>Wróć do planu</button>
+      </div>
+    </main>
+  );
+
   return (
     <main className="setup-page">
       <div className="setup-box join-box">
@@ -865,7 +1026,11 @@ function JoinSetup({
           <p>{invitedGroup.startDate < todayIso() ? "Grupa czyta od" : "Zaczynamy"} {formatPolishDate(invitedGroup.startDate)}.
             </p>
         </section>}
-        <p className="setup-description">Dołączysz jako nowa osoba z własnym postępem. Imię jest nazwą widoczną dla grupy.</p>
+        <p className="setup-description">
+          {hasCurrentPlan
+            ? "Nowy plan pojawi się w sekcji Moje plany. Każdy plan ma osobny postęp."
+            : "Dołączysz jako nowa osoba z własnym postępem. Imię jest nazwą widoczną dla grupy."}
+        </p>
         <form onSubmit={submit}>
           {error && <div className="simple-alert">{error}</div>}
           <Field label="Twoje imię">
@@ -912,9 +1077,11 @@ function JoinSetup({
         </form>
         <div className="access-entry-options">
           <strong>Masz już profil w tym planie?</strong>
-          <button className="link-button" onClick={onRecover}>Odzyskaj mój dostęp</button>
-          <button className="link-button" onClick={onTransfer}>Mam dostęp na innym urządzeniu</button>
-          <button className="link-button" onClick={onBack}>Wróć do wyboru</button>
+          <button className="link-button" disabled={busy} onClick={onRecover}>Odzyskaj mój dostęp</button>
+          <button className="link-button" disabled={busy} onClick={onTransfer}>Mam dostęp na innym urządzeniu</button>
+          <button className="link-button" disabled={busy} onClick={onBack}>
+            {hasCurrentPlan ? "Wróć do planu" : "Wróć do wyboru"}
+          </button>
         </div>
       </div>
     </main>
@@ -1143,11 +1310,13 @@ function TransferQrScanner({
 function JoinEntrySetup({
   onJoinInvite,
   onBack,
+  backLabel = "Wróć do wyboru",
   theme,
   onThemeChange,
 }: {
   onJoinInvite: (invite: JoinInvite) => void;
   onBack: () => void;
+  backLabel?: string;
   theme: Theme;
   onThemeChange: (theme: Theme) => void;
 }) {
@@ -1224,7 +1393,7 @@ function JoinEntrySetup({
             Otwórz zaproszenie
           </button>
           <button type="button" className="link-button" onClick={onBack}>
-            Wróć do wyboru
+            {backLabel}
           </button>
         </form>
       </div>
@@ -1576,6 +1745,7 @@ export function Dashboard({
   syncMessage,
   onRefresh,
   onLeave,
+  planPicker,
 }: {
   credentials: Credentials;
   group: Group;
@@ -1588,6 +1758,7 @@ export function Dashboard({
   syncMessage: string;
   onRefresh: () => void;
   onLeave: () => void;
+  planPicker?: ReactNode;
 }) {
   const [tab, updateTab] = useState<Tab>("today");
   const [requestedReading, setRequestedReading] = useState<{ dayId: string }>();
@@ -1762,6 +1933,7 @@ export function Dashboard({
       </header>
 
       <main ref={content} className={`simple-content ${tab === "today" ? "reading-home-content" : ""}`}>
+        {planPicker}
         {syncMessage && <div className="sync-status" role="status" aria-label="Stan połączenia">{syncMessage}</div>}
         {progressError && <p className="progress-error" role="alert">{progressError}</p>}
         <div hidden={tab !== "today"}>
@@ -2659,7 +2831,7 @@ function SettingsView({
       <h2 className="settings-heading">Konto</h2>
       <section className="settings-card">
         {logoutConfirm ? <div className="logout-confirm" role="alert">
-          <p>Po wylogowaniu możesz wrócić przez link od administratora grupy lub połączenie z innym urządzeniem. Samo imię nie przywróci dostępu.</p>
+          <p>Wylogujesz się z tego planu na bieżącym urządzeniu. Możesz wrócić przez link od administratora grupy lub połączenie z innym urządzeniem. Samo imię nie przywróci dostępu.</p>
           {member.isAdmin && !group.members.some((person) => person.isAdmin && person.id !== member.id) &&
             <p>Jesteś jedynym administratorem. Zanim się wylogujesz, wyznacz drugiego administratora lub połącz inne urządzenie.</p>}
           <div className="access-actions">
