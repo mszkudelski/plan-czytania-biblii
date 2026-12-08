@@ -32,6 +32,10 @@ export function devicePlans(): Credentials[] {
   return plans;
 }
 
+function membershipSignature(credentials: Credentials) {
+  return JSON.stringify([credentials.memberId, credentials.inviteToken]);
+}
+
 export function applySyncedPlans(snapshot: ProfileSnapshot, useShared: string[] = []) {
   const hidden = new Set(hiddenPlans());
   const explicit = new Set(useShared);
@@ -54,6 +58,8 @@ export function applySyncedPlans(snapshot: ProfileSnapshot, useShared: string[] 
         shared: { memberId: plan.credentials.memberId, memberName: plan.memberName },
         local: { memberId: existing.credentials.memberId, memberName: member?.name ?? "Profil na tym urządzeniu" },
       });
+    } else if (plan.credentials.inviteToken && plan.credentials.inviteToken !== existing.credentials.inviteToken) {
+      local.set(groupId, { ...existing, credentials: { ...existing.credentials, inviteToken: plan.credentials.inviteToken } });
     }
   }
   if (changedHidden) localStorage.setItem(HIDDEN_KEY, JSON.stringify([...hidden]));
@@ -74,7 +80,7 @@ export function useProfileSync(savedPlans: SavedPlan[], paused: boolean, onPlans
 
   const apply = useCallback((snapshot: ProfileSnapshot, choices?: string[]) => {
     const result = applySyncedPlans(snapshot, choices);
-    known.current = new Map(snapshot.plans.map(plan => [plan.credentials.groupId, plan.credentials.memberId]));
+    known.current = new Map(snapshot.plans.map(plan => [plan.credentials.groupId, membershipSignature(plan.credentials)]));
     onPlans(result.plans);
     setConflicts(result.conflicts);
     setError("");
@@ -90,7 +96,7 @@ export function useProfileSync(savedPlans: SavedPlan[], paused: boolean, onPlans
     }
     inFlight.current = true;
     try {
-      const local = devicePlans().filter(plan => known.current.get(plan.groupId) !== plan.memberId);
+      const local = devicePlans().filter(plan => known.current.get(plan.groupId) !== membershipSignature(plan));
       const snapshot = await syncProfilePlans(local);
       if (localStorage.getItem(LINK_KEY) === link && !pausedRef.current) apply(snapshot);
     } catch (caught) {
@@ -106,7 +112,7 @@ export function useProfileSync(savedPlans: SavedPlan[], paused: boolean, onPlans
     }
   }, [apply]);
 
-  const identity = JSON.stringify(savedPlans.map(plan => [plan.credentials.groupId, plan.credentials.memberId]));
+  const identity = JSON.stringify(savedPlans.map(plan => [plan.credentials.groupId, membershipSignature(plan.credentials)]));
   useEffect(() => {
     if (linked && !paused) void refresh();
   }, [identity, linked, paused, refresh]);
@@ -125,6 +131,19 @@ export function useProfileSync(savedPlans: SavedPlan[], paused: boolean, onPlans
       document.removeEventListener("visibilitychange", visible);
     };
   }, [linked, paused, refresh]);
+
+  useEffect(() => {
+    function linkChanged(event: StorageEvent) {
+      if (event.key !== LINK_KEY && event.key !== null) return;
+      known.current.clear();
+      setConflicts([]);
+      setError("");
+      setLinked(Boolean(localStorage.getItem(LINK_KEY)));
+      void refresh();
+    }
+    window.addEventListener("storage", linkChanged);
+    return () => window.removeEventListener("storage", linkChanged);
+  }, [refresh]);
 
   function connect(snapshot: ProfileSnapshot, useShared?: string[]) {
     localStorage.setItem(LINK_KEY, crypto.randomUUID());

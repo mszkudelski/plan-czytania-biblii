@@ -47,7 +47,9 @@ export function mergeProfilePlans(shared: ProfilePlan[], local: ProfilePlan[], c
     const sharedMemberId = existing.credentials.memberId;
     const localMemberId = plan.credentials.memberId;
     if (sharedMemberId === localMemberId) {
-      if (!existing.credentials.inviteToken && plan.credentials.inviteToken) plans.set(groupId, plan);
+      if (plan.credentials.inviteToken && existing.credentials.inviteToken !== plan.credentials.inviteToken) {
+        plans.set(groupId, plan);
+      }
       continue;
     }
     const choice = choices.find(item =>

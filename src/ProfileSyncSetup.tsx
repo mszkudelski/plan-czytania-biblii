@@ -52,6 +52,7 @@ export default function ProfileSyncSetup(props: Props) {
   function chooseMode(next: "receive" | "issue" | null) {
     setMode(next);
     setPreview(undefined);
+    setTicket(undefined);
     setChoices([]);
     setScanning(false);
     setError("");

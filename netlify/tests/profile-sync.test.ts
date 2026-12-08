@@ -129,3 +129,16 @@ it("checks plan access and requires an explicit choice when members differ", asy
   const disconnected = await post("profile-sync/disconnect", {}, cookie);
   expect(disconnected.headers.get("set-cookie")).toContain("Max-Age=0");
 });
+
+it("updates the shared invitation only when the enrolled administrator proves the new token", async () => {
+  const owner = await makePlan("Invitation");
+  const source = await post("profile-sync/issue", { plans: [owner] });
+  const cookie = readCookie(source);
+  const updated = await json<Credentials>(post(`groups/${owner.groupId}/invite`, { ...owner, inviteToken: undefined }));
+  expect(updated.inviteToken).toBeTruthy();
+  expect(updated.inviteToken).not.toBe(owner.inviteToken);
+  const synced = await json<ProfileSnapshot>(post("profile-sync/sync", { plans: [updated] }, cookie));
+  expect(synced.plans[0].credentials.inviteToken).toBe(updated.inviteToken);
+  const old = await json<ProfileSnapshot>(post("profile-sync/sync", { plans: [owner] }, cookie));
+  expect(old.plans[0].credentials.inviteToken).toBe(updated.inviteToken);
+});
