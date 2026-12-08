@@ -10,6 +10,7 @@ import type { Group } from "./types";
 
 vi.mock("./RecoveryPrompt", () => ({ default: () => null }));
 vi.mock("./ReminderPrompt", () => ({ default: () => null }));
+vi.mock("./NotificationSettings", () => ({ default: () => null }));
 let root: Root, container: HTMLDivElement;
 const today = "2026-10-30";
 const credentials = { groupId: "g", memberId: "m", token: "test" };
@@ -43,7 +44,7 @@ it.each([false, true])("opens original completed, overdue and future rows withou
   await act(async () => root.render(<Onboarding group={group} credentials={credentials} ready>
     <Dashboard group={group} credentials={credentials} setGroup={vi.fn()} onCredentialsChange={vi.fn()}
       theme="light" onThemeChange={vi.fn()} promptReady refreshing={false} syncMessage=""
-      onRefresh={vi.fn()} onLeave={vi.fn()} />
+      onRefresh={vi.fn()} onLeave={vi.fn()} planPicker={<button>Moje plany</button>} />
   </Onboarding>));
   const home = container.querySelector('.reading-focus')!.textContent;
   const storage = { ...localStorage };
@@ -67,6 +68,11 @@ it.each([false, true])("opens original completed, overdue and future rows withou
   }
   await click(button("Czytaj")); await click(button("Wróć do swojego miejsca"));
   expect(container.querySelector('.reading-focus')!.textContent).toBe(home);
+  expect(button("Moje plany")).toBeUndefined();
+  await click(button("Ustawienia"));
+  expect(container.querySelector(".settings-plan-picker button")).toBe(button("Moje plany"));
+  await click(button("Czytaj"));
+  expect(button("Moje plany")).toBeUndefined();
 });
 
 
