@@ -2245,3 +2245,74 @@ body:has(.notification-card) .install-app-card { display: none; }
 .profile-sync-controls .transfer-result strong {
   overflow-wrap: anywhere;
 }
+
+.reading-plan-title {
+  position: relative;
+}
+
+.reading-plan-title h1 {
+  min-width: 0;
+}
+
+.reading-plan-trigger {
+  display: inline-flex;
+  min-height: 44px;
+  max-width: 100%;
+  margin-block: -6px;
+  align-items: center;
+  gap: 7px;
+  padding: 0;
+  color: inherit;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+}
+
+.reading-plan-trigger svg {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+
+.reading-plan-trigger[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+.reading-plan-options {
+  position: absolute;
+  z-index: 18;
+  inset-block-start: calc(100% + 6px);
+  inset-inline-start: 0;
+  width: min(100%, 320px);
+  max-height: min(50dvh, 360px);
+  overflow: auto;
+  margin: 0;
+  padding: 5px;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--paper);
+  box-shadow: 0 10px 24px rgba(31, 39, 33, .13);
+}
+
+.reading-plan-options button {
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 12px;
+  color: var(--ink);
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.reading-plan-options button:hover,
+.reading-plan-options button:focus-visible {
+  background: var(--subtle);
+}
