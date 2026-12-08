@@ -306,7 +306,10 @@ for (const width of [320, 1100]) {
     const heading = session => page.getByRole('heading', { name: session.group.name, exact: true });
     const picker = page.getByRole('dialog', { name: 'Moje plany' });
     async function openPicker() {
-      await page.getByRole('button', { name: 'Moje plany', exact: true }).click();
+      const trigger = page.getByRole('button', { name: 'Moje plany', exact: true });
+      await expect(trigger).toHaveCount(0);
+      await tab(page, 'Ustawienia').click();
+      await trigger.click();
       await expect(picker).toBeVisible();
     }
 
@@ -376,6 +379,7 @@ test('creates a plan while keeping the previous plan and its progress', async ({
 
   const picker = page.getByRole('dialog', { name: 'Moje plany' });
   async function openCreator() {
+    await tab(page, 'Ustawienia').click();
     await page.getByRole('button', { name: 'Moje plany', exact: true }).click();
     await picker.getByRole('button', { name: 'Utwórz plan', exact: true }).click();
   }
@@ -396,6 +400,7 @@ test('creates a plan while keeping the previous plan and its progress', async ({
   expect(created.members).toHaveLength(1);
   expect(created.members[0]).toMatchObject({ name: 'Anna E2E', isAdmin: true });
 
+  await tab(page, 'Ustawienia').click();
   await page.getByRole('button', { name: 'Moje plany', exact: true }).click();
   await expect(picker.locator('[aria-current=true]')).toContainText(second.name);
   await picker.getByRole('button', { name: first.group.name, exact: true }).click();

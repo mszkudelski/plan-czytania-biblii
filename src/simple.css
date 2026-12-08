@@ -2114,6 +2114,18 @@ body:has(.notification-card) .install-app-card { display: none; }
   cursor: pointer;
 }
 
+.settings-plan-picker .plan-picker {
+  margin: 0;
+}
+
+.settings-plan-picker .plan-picker-trigger {
+  width: 100%;
+  min-height: 56px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 12px;
+}
+
 .plan-picker-trigger:hover,
 .plan-picker-list button:hover {
   background: var(--subtle);

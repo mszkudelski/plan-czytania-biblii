@@ -1036,7 +1036,7 @@ function JoinSetup({
         </section>}
         <p className="setup-description">
           {hasCurrentPlan
-            ? "Nowy plan pojawi się w sekcji Moje plany. Każdy plan ma osobny postęp."
+            ? "Nowy plan znajdziesz w Ustawieniach, w sekcji Moje plany. Każdy plan ma osobny postęp."
             : "Dołączysz jako nowa osoba z własnym postępem. Imię jest nazwą widoczną dla grupy."}
         </p>
         <form onSubmit={submit}>
@@ -1946,7 +1946,6 @@ export function Dashboard({
       </header>
 
       <main ref={content} className={`simple-content ${tab === "today" ? "reading-home-content" : ""}`}>
-        {planPicker}
         {syncMessage && <div className="sync-status" role="status" aria-label="Stan połączenia">{syncMessage}</div>}
         {progressError && <p className="progress-error" role="alert">{progressError}</p>}
         <div hidden={tab !== "today"}>
@@ -1989,6 +1988,7 @@ export function Dashboard({
             group={visibleGroup}
             member={member}
             onLeave={onLeave}
+            planPicker={planPicker}
             savingProgress={progressQueue.hasPending}
             onReplace={next => setGroup(progressQueue.replaceGroup(next))}
           />
@@ -2719,6 +2719,7 @@ function SettingsView({
   group,
   member,
   onLeave,
+  planPicker,
   savingProgress,
   onReplace,
 }: {
@@ -2726,6 +2727,7 @@ function SettingsView({
   group: Group;
   member: Member;
   onLeave: () => void;
+  planPicker?: ReactNode;
   savingProgress: boolean;
   onReplace: (group: Group) => void;
 }) {
@@ -2758,6 +2760,7 @@ function SettingsView({
   return (
     <>
       <PageTitle title="Ustawienia" />
+      {planPicker && <div className="settings-card settings-plan-picker">{planPicker}</div>}
       <h2 className="settings-heading">Grupa</h2>
       <section className="settings-card">
         <Setting label="Grupa" value={group.name} />
