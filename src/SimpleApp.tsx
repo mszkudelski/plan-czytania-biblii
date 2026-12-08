@@ -570,7 +570,7 @@ export default function SimpleApp() {
 
   const savedInvite = joinInvite && savedPlans.find(plan => plan.credentials.groupId === joinInvite.groupId);
   const currentName = group?.members?.find(member => member.id === credentials?.memberId)?.name;
-  const planPicker = (credentials || (profileSync.linked && savedPlans.length > 0)) && (
+  const planPicker = (credentials || savedPlans.length > 0) && (
     <PlanPicker plans={savedPlans} groupId={credentials?.groupId} groupName={group?.name}
       onSelect={openSavedPlan} onJoin={() => setPlanEntry("join")} onCreate={() => setPlanEntry("create")}
       onOpen={profileSync.refresh} onProfileSync={() => setProfileScreen(true)} />
