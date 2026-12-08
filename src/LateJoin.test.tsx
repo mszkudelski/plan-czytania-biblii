@@ -144,4 +144,9 @@ it("offers newly synchronized plans on a linked device without an active plan", 
   expect(loadCredentials()).toBeNull();
   expect(button("Moje plany")).toBeTruthy();
   expect(container.querySelector(".plan-picker-dialog")?.textContent).toContain("Shared");
+  await act(async () => {
+    localStorage.removeItem("reading-profile-link");
+    window.dispatchEvent(new StorageEvent("storage", { key: "reading-profile-link" }));
+  });
+  expect(button("Moje plany")).toBeTruthy();
 });
