@@ -317,6 +317,7 @@ for (const width of [320, 1100]) {
     await page.getByLabel('Twoje imię', { exact: true }).fill('Anna E2E');
     await page.getByRole('button', { name: 'Dołącz jako nowa osoba' }).click();
     await expect(heading(first)).toBeVisible();
+    await expect(page.getByRole('button', { name: first.group.name, exact: true })).toHaveCount(0);
     const firstMember = { group: first.group, credentials: await browserCredentials(page) };
     await reading(page, 'Rdz 1').click();
     await expectSaved(request, firstMember, ['s0']);
@@ -344,7 +345,18 @@ for (const width of [320, 1100]) {
     await openPicker();
     await expect(picker.locator('[aria-current=true]')).toContainText(second.group.name);
     expect(await picker.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
-    await picker.getByRole('button', { name: first.group.name, exact: true }).click();
+    await picker.getByRole('button', { name: 'Zamknij', exact: true }).click();
+    await tab(page, 'Czytaj').click();
+    const switcher = heading(second).getByRole('button', { name: second.group.name, exact: true });
+    const options = page.getByRole('list', { name: 'Inne plany' });
+    await switcher.click();
+    await expect(options).toBeVisible();
+    expect(await options.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(options).toBeHidden();
+    await expect(switcher).toBeFocused();
+    await switcher.click();
+    await options.getByRole('button', { name: first.group.name, exact: true }).click();
     await expect(heading(first)).toBeVisible();
     await expect(reading(page, 'Rdz 1')).toHaveAttribute('aria-pressed', 'true');
     await expect(reading(page, 'Mt 1')).toHaveAttribute('aria-pressed', 'false');
