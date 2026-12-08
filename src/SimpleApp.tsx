@@ -561,8 +561,8 @@ export default function SimpleApp() {
 
   const savedInvite = joinInvite && savedPlans.find(plan => plan.credentials.groupId === joinInvite.groupId);
   const currentName = group?.members?.find(member => member.id === credentials?.memberId)?.name;
-  const planPicker = credentials && (
-    <PlanPicker plans={savedPlans} groupId={credentials.groupId} groupName={group?.name}
+  const planPicker = (credentials || (profileSync.linked && savedPlans.length > 0)) && (
+    <PlanPicker plans={savedPlans} groupId={credentials?.groupId} groupName={group?.name}
       onSelect={openSavedPlan} onJoin={() => setPlanEntry("join")} onCreate={() => setPlanEntry("create")}
       onOpen={profileSync.refresh} onProfileSync={() => setProfileScreen(true)} />
   );
@@ -631,16 +631,18 @@ export default function SimpleApp() {
     );
   } else if (planEntry === "join") {
     content = <JoinEntrySetup onJoinInvite={invite => { setPlanEntry(null); setJoinInvite(invite); }}
-      onBack={() => dismissAccess()} backLabel="Wróć do planu" theme={theme} onThemeChange={setTheme} />;
+      onBack={() => dismissAccess()} backLabel={credentials ? "Wróć do planu" : "Wróć do wyboru"} theme={theme} onThemeChange={setTheme} />;
   } else if (loading && planEntry !== "create") {
     content = <div className="simple-loader">Wczytywanie…</div>;
   } else if (!credentials || planEntry === "create") {
     content = (
       <Setup
+        key={planEntry === "create" ? "create-plan" : "setup"}
         onCreated={(group, credentials) => enter(group, credentials, true)}
         onRecovered={enter}
         onJoinInvite={setJoinInvite}
         onProfileSync={() => setProfileScreen(true)}
+        planPicker={planPicker}
         onCancel={planEntry === "create" ? () => dismissAccess() : undefined}
         initialOwnerName={currentName}
         error={planEntry === "create" ? "" : error}
@@ -873,7 +875,7 @@ function InstallApp() {
 
 function PlanPicker({ plans, groupId, groupName, onSelect, onJoin, onCreate, onOpen, onProfileSync }: {
   plans: SavedPlan[];
-  groupId: string;
+  groupId?: string;
   groupName?: string;
   onSelect: (plan: SavedPlan) => void;
   onJoin: () => void;
@@ -896,10 +898,10 @@ function PlanPicker({ plans, groupId, groupName, onSelect, onJoin, onCreate, onO
             onClick={() => dialog.current?.close()}><Icon name="close" /></button>
         </header>
         <ul className="plan-picker-list">
-          <li className="plan-picker-current" aria-current="true">
+          {groupId && <li className="plan-picker-current" aria-current="true">
             <strong>{currentLabel}</strong>
             <span>Aktualny plan</span>
-          </li>
+          </li>}
           {plans.filter(plan => plan.credentials.groupId !== groupId).map(plan => (
             <li key={plan.credentials.groupId}>
               <button type="button" onClick={() => { dialog.current?.close(); onSelect(plan); }}>
@@ -1461,11 +1463,13 @@ function LandingPage({
   error,
   onChoose,
   onProfileSync,
+  planPicker,
   theme,
   onThemeChange,
 }: {
   error: string;
   onProfileSync?: () => void;
+  planPicker?: ReactNode;
   onChoose: (choice: "transfer" | "create" | "join" | "recover") => void;
   theme: Theme;
   onThemeChange: (theme: Theme) => void;
@@ -1486,6 +1490,7 @@ function LandingPage({
             Zaproś innych i każdy śledzi swoje czytanie w jednym miejscu.
           </p>
           {error && <div className="simple-alert">{error}</div>}
+          {planPicker}
           <div className="landing-actions">
             <button type="button" className="main-button landing-primary" onClick={() => onChoose("create")}>
               Utwórz plan
@@ -1536,6 +1541,7 @@ export function Setup({
   onRecovered,
   onJoinInvite,
   onProfileSync,
+  planPicker,
   onCancel,
   initialOwnerName = "",
   error: initialError,
@@ -1545,6 +1551,7 @@ export function Setup({
   onCreated: (group: Group, credentials: Credentials) => void;
   onRecovered: (group: Group, credentials: Credentials) => void;
   onProfileSync?: () => void;
+  planPicker?: ReactNode;
   onJoinInvite: (invite: JoinInvite) => void;
   onCancel?: () => void;
   initialOwnerName?: string;
@@ -1718,6 +1725,7 @@ Zasady:
         error={error}
         onChoose={setView}
         onProfileSync={onProfileSync}
+        planPicker={planPicker}
         theme={theme}
         onThemeChange={onThemeChange}
       />
