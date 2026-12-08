@@ -36,3 +36,11 @@ it("keeps a different saved profile until a choice is confirmed", () => {
   expect(result.conflicts).toEqual([]);
   expect(result.plans[0].credentials).toEqual(shared.credentials);
 });
+
+it("copies a refreshed invitation without replacing this device's membership token", () => {
+  savePlanList([{ name: shared.name, credentials: { ...shared.credentials, token: "local-token", inviteToken: "old" } }]);
+  const result = applySyncedPlans({ conflicts: [], plans: [
+    { ...shared, credentials: { ...shared.credentials, inviteToken: "refreshed" } },
+  ] });
+  expect(result.plans[0].credentials).toEqual({ ...shared.credentials, token: "local-token", inviteToken: "refreshed" });
+});

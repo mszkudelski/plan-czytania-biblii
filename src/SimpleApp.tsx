@@ -453,6 +453,15 @@ export default function SimpleApp() {
     saveActiveCredentials,
   ]);
 
+  useEffect(() => {
+    if (!profileSync.linked || !credentials || !groupVerified || refreshing) return;
+    const shared = savedPlans.find(plan => plan.credentials.groupId === credentials.groupId &&
+      plan.credentials.memberId === credentials.memberId)?.credentials.inviteToken;
+    if (shared && shared !== credentials.inviteToken) {
+      saveActiveCredentials({ ...credentials, inviteToken: shared }, group?.name);
+    }
+  }, [profileSync.linked, credentials, savedPlans, groupVerified, refreshing, group?.name, saveActiveCredentials]);
+
   function clearAccessLink(clearReading = false) {
     const url = new URL(window.location.href);
     url.hash = "";
