@@ -3,6 +3,8 @@ import { createReadingStart, readingStartDate } from "../../src/lib/personal-sch
 import { replaceGroupPlan, restoreGroupPlan, planRestoreAvailable, replacementPlanError, type SavedPlan, type PlanReplacementInput } from "../../src/lib/plan-replacement";
 import { DEFAULT_RECOVERY_PROMPT, recoveryPromptPreference, type RecoveryPromptPreference } from "../../src/lib/recovery-prompt";
 import { getStore } from "@netlify/blobs";
+import { profileSync } from "./_shared/profile-sync";
+import type { ProfilePlan } from "../../src/lib/profile-sync";
 import { planTemplate } from "../../src/lib/plan-template";
 import { cleanupE2e, e2eRunHash, e2eRunToken, registerE2eGroup, trackE2eResource } from "./_shared/e2e-cleanup";
 import { changeGroupState, readGroupState, type GroupStateStore } from "../../src/lib/group-state";
@@ -268,6 +270,31 @@ async function authenticate(
   if (!member || !credentials.token) return null;
   const candidateHash = await hashToken(credentials.token);
   return tokenHashes(member).includes(candidateHash) ? member : null;
+}
+
+async function verifiedProfilePlans(values: unknown[], scope: string | null): Promise<ProfilePlan[]> {
+  const candidates = new Map<string, Credentials>();
+  for (const value of values) {
+    const credentials = cleanCredentials(value);
+    if (credentials && /^[a-f0-9-]{36}$/.test(credentials.groupId)) candidates.set(credentials.groupId, credentials);
+  }
+  const plans: ProfilePlan[] = [];
+  const credentialsList = [...candidates.values()];
+  for (let start = 0; start < credentialsList.length; start += 8) {
+    const batch = await Promise.all(credentialsList.slice(start, start + 8).map(async credentials => {
+      const state = await readGroupState(groupStateStore(credentials.groupId));
+      if (!state || (state.group.e2eRunHash ?? null) !== scope) return null;
+      const member = await authenticate(state.group, credentials);
+      if (!member) return null;
+      if (!member.isAdmin || !credentials.inviteToken ||
+          await hashToken(credentials.inviteToken) !== state.group.inviteTokenHash) {
+        delete credentials.inviteToken;
+      }
+      return { credentials, name: state.group.name, memberName: member.name };
+    }));
+    plans.push(...batch.filter(plan => plan !== null));
+  }
+  return plans;
 }
 
 const progressClocks = new WeakMap<Group, number>();
@@ -973,6 +1000,10 @@ export default async (request: Request, context: Context) => {
       if (request.method === "GET" && route.length === 2) return cleanupE2e(request);
       if (request.method === "DELETE" && route.length === 3) return cleanupE2e(request, route[2]);
       return error("Nieprawidłowa operacja.", 405);
+    }
+
+    if (route[0] === "profile-sync" && route.length === 2) {
+      return await profileSync(request, route[1], verifiedProfilePlans);
     }
 
     if (request.method === "GET" && route.join("/") === "notifications/config") {

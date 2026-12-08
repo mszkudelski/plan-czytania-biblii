@@ -322,6 +322,25 @@ przechowywane między wdrożeniami w store `plan-czytania-biblii-groups`.
 - Przed scaleniem zmian uruchom lokalnie `npm test` oraz `npm run build`, a
   następnie sprawdź wdrożenie `develop`.
 
+## Synchronizacja planów między urządzeniami
+
+W **Ustawienia → Moje plany → Synchronizacja planów** pokaż kod na urządzeniu
+z zapisanymi planami. Na drugim urządzeniu otwórz ten sam ekran i wybierz **Mam
+kod z innego urządzenia**. Kod i QR są ważne przez 10 minut i służą do jednego
+połączenia. Na urządzeniu bez planu synchronizacja jest również dostępna na
+ekranie startowym.
+
+Po potwierdzeniu urządzenia współdzielą listę planów. Lista odświeża się po
+powrocie do aplikacji, przy otwarciu menu i podczas korzystania z aplikacji.
+Jeśli oba urządzenia mają różne profile w tym samym planie, wybierz ten, którego
+chcesz używać. Każdy profil zachowuje swój postęp. Wylogowanie z planu usuwa go z
+listy na bieżącym urządzeniu. Odłączenie synchronizacji pozostawia zapisane
+tam plany.
+
+Serwer sprawdza dostęp do każdego dodawanego planu. Lista i jej poświadczenia
+są szyfrowane w magazynie Blobs. Poświadczenie całego profilu trafia do
+bezpiecznego cookie niedostępnego dla JavaScriptu.
+
 ## Model dostępu
 
 To pragmatyczny model dla zaufanej, prywatnej grupy:

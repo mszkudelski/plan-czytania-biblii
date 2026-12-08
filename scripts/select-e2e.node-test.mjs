@@ -29,6 +29,13 @@ test('group access changes retain identity, permissions and backend coverage', (
     for (const name of ['backend', 'identity', 'member-access', 'group-access-hint']) assert.ok(result.files.includes(`${name}.e2e.mjs`), file);
   }
 });
+test('profile sync changes keep pairing and cleanup coverage', () => {
+  for (const file of ['src/ProfileSyncSetup.tsx', 'src/useProfileSync.ts', 'src/lib/profile-sync.ts', 'netlify/functions/_shared/profile-sync.ts']) {
+    const result = select([file]);
+    assert.equal(result.mode, 'selected', file);
+    for (const name of ['profile-sync', 'cleanup', 'identity', 'backend']) assert.ok(result.files.includes(`${name}.e2e.mjs`), file);
+  }
+});
 test('shared files, unknown files, selector and config changes run all', () => {
   for (const file of ['src/lib/reading-parts.ts', 'src/lib/reading-parts.test.ts']) {
     assert.equal(select([file]).mode, 'all', file);

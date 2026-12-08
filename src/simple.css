@@ -2226,3 +2226,22 @@ body:has(.notification-card) .install-app-card { display: none; }
 .plan-picker-actions button {
   min-height: 44px;
 }
+
+.profile-sync-controls {
+  display: grid;
+  gap: 14px;
+}
+
+.profile-sync-controls h1,
+.profile-sync-controls p {
+  margin: 0;
+}
+
+.profile-sync-controls .link-button {
+  justify-self: start;
+  min-height: 44px;
+}
+
+.profile-sync-controls .transfer-result strong {
+  overflow-wrap: anywhere;
+}
