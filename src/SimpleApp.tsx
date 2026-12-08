@@ -290,7 +290,7 @@ export default function SimpleApp() {
   const [error, setError] = useState("");
   const [syncMessage, setSyncMessage] = useState("");
   const [accessView, setAccessView] = useState<"recover" | "transfer" | "admin" | null>(null);
-  const [joinEntry, setJoinEntry] = useState(false);
+  const [planEntry, setPlanEntry] = useState<"join" | "create" | null>(null);
   const [retry, setRetry] = useState(0);
   const sessionWrite = useRef<Promise<void>>(Promise.resolve());
   const skipSessionRestore = useRef(false);
@@ -302,7 +302,7 @@ export default function SimpleApp() {
       setTransferCode(readSessionTransferFromHash());
       setTransferPurpose(/^#restore=/i.test(window.location.hash) ? "recovery" : "pairing");
       setJoinInvite(readJoinFromHash());
-      setJoinEntry(false);
+      setPlanEntry(null);
       setAccessView(null);
     }
     window.addEventListener("hashchange", readAccessLink);
@@ -459,7 +459,7 @@ export default function SimpleApp() {
 
   function dismissAccess(clearReading = false) {
     setAccessView(null);
-    setJoinEntry(false);
+    setPlanEntry(null);
     setJoinInvite(null);
     setTransferCode(null);
     clearAccessLink(clearReading);
@@ -543,7 +543,7 @@ export default function SimpleApp() {
   const currentName = group?.members?.find(member => member.id === credentials?.memberId)?.name;
   const planPicker = credentials && (
     <PlanPicker plans={savedPlans} groupId={credentials.groupId} groupName={group?.name}
-      onSelect={openSavedPlan} onJoin={() => setJoinEntry(true)} />
+      onSelect={openSavedPlan} onJoin={() => setPlanEntry("join")} onCreate={() => setPlanEntry("create")} />
   );
 
   let content: React.ReactNode;
@@ -587,12 +587,25 @@ export default function SimpleApp() {
         onThemeChange={setTheme}
       />
     );
-  } else if (joinEntry) {
-    content = <JoinEntrySetup onJoinInvite={invite => { setJoinEntry(false); setJoinInvite(invite); }}
+  } else if (planEntry === "join") {
+    content = <JoinEntrySetup onJoinInvite={invite => { setPlanEntry(null); setJoinInvite(invite); }}
       onBack={() => dismissAccess()} backLabel="Wróć do planu" theme={theme} onThemeChange={setTheme} />;
-  } else if (loading) {
+  } else if (loading && planEntry !== "create") {
     content = <div className="simple-loader">Wczytywanie…</div>;
-  } else if (credentials && group) {
+  } else if (!credentials || planEntry === "create") {
+    content = (
+      <Setup
+        onCreated={(group, credentials) => enter(group, credentials, true)}
+        onRecovered={enter}
+        onJoinInvite={setJoinInvite}
+        onCancel={planEntry === "create" ? () => dismissAccess() : undefined}
+        initialOwnerName={currentName}
+        error={planEntry === "create" ? "" : error}
+        theme={theme}
+        onThemeChange={setTheme}
+      />
+    );
+  } else if (group) {
     content = (
       <Dashboard
         key={`${credentials.groupId}:${credentials.memberId}:${credentials.token}`}
@@ -610,7 +623,7 @@ export default function SimpleApp() {
         onLeave={() => void disconnectPlan(true)}
       />
     );
-  } else if (credentials) {
+  } else {
     content = (
       <SessionRecovery
         error={error}
@@ -619,17 +632,6 @@ export default function SimpleApp() {
         onRetry={() => setRetry((current) => current + 1)}
         planPicker={planPicker}
         onReset={() => void disconnectPlan(false)}
-        theme={theme}
-        onThemeChange={setTheme}
-      />
-    );
-  } else {
-    content = (
-      <Setup
-        onCreated={(group, credentials) => enter(group, credentials, true)}
-        onRecovered={enter}
-        onJoinInvite={(invite) => setJoinInvite(invite)}
-        error={error}
         theme={theme}
         onThemeChange={setTheme}
       />
@@ -826,12 +828,13 @@ function InstallApp() {
   );
 }
 
-function PlanPicker({ plans, groupId, groupName, onSelect, onJoin }: {
+function PlanPicker({ plans, groupId, groupName, onSelect, onJoin, onCreate }: {
   plans: SavedPlan[];
   groupId: string;
   groupName?: string;
   onSelect: (plan: SavedPlan) => void;
   onJoin: () => void;
+  onCreate: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const currentLabel = groupName ?? plans.find(plan => plan.credentials.groupId === groupId)?.name ?? "Zapisany plan";
@@ -861,9 +864,14 @@ function PlanPicker({ plans, groupId, groupName, onSelect, onJoin }: {
             </li>
           ))}
         </ul>
-        <button type="button" className="main-button" onClick={() => { dialog.current?.close(); onJoin(); }}>
-          <Icon name="plus" size={18} /> Dołącz do kolejnego planu
-        </button>
+        <div className="plan-picker-actions">
+          <button type="button" className="main-button" onClick={() => { dialog.current?.close(); onCreate(); }}>
+            <Icon name="plus" size={18} /> Utwórz plan
+          </button>
+          <button type="button" className="scanner-button" onClick={() => { dialog.current?.close(); onJoin(); }}>
+            Dołącz do kolejnego planu
+          </button>
+        </div>
       </dialog>
     </div>
   );
@@ -1474,6 +1482,8 @@ export function Setup({
   onCreated,
   onRecovered,
   onJoinInvite,
+  onCancel,
+  initialOwnerName = "",
   error: initialError,
   theme,
   onThemeChange,
@@ -1481,12 +1491,14 @@ export function Setup({
   onCreated: (group: Group, credentials: Credentials) => void;
   onRecovered: (group: Group, credentials: Credentials) => void;
   onJoinInvite: (invite: JoinInvite) => void;
+  onCancel?: () => void;
+  initialOwnerName?: string;
   error: string;
   theme: Theme;
   onThemeChange: (theme: Theme) => void;
 }) {
   const [groupName, setGroupName] = useState("Plan M’Cheyne’a");
-  const [ownerName, setOwnerName] = useState("");
+  const [ownerName, setOwnerName] = useState(initialOwnerName);
   const [step, setStep] = useState<1 | 2>(1);
   const [fileLoading, setFileLoading] = useState(false);
   const [copyStatus, setCopyStatus] = useState("");
@@ -1523,7 +1535,7 @@ Zasady:
   const [error, setError] = useState(initialError);
   const [view, setView] = useState<
     "choices" | "create" | "transfer" | "join" | "recover" | "admin"
-  >("choices");
+  >(onCancel ? "create" : "choices");
   useEffect(() => {
     if (view === "create") headingRef.current?.focus();
   }, [view, step, planSource]);
@@ -1682,8 +1694,9 @@ Zasady:
           setError("");
           if (step === 2) setStep(1);
           else if (planSource === "custom") chooseSource("preset");
+          else if (onCancel) onCancel();
           else setView("choices");
-        }}>Wróć</button>
+        }}>{onCancel && step === 1 && planSource === "preset" ? "Wróć do planu" : "Wróć"}</button>
         <p className="field-help">Krok {step} z 2{step === 1 && planSource === "custom" ? " · Własny plan" : ""}</p>
         <h1 ref={headingRef} tabIndex={-1}>{step === 2 ? "Zacznij czytać" : planSource === "custom" ? "Dodaj swój plan" : "Od czego chcesz zacząć?"}</h1>
         {error && <div className="simple-alert" role="alert">{error}</div>}

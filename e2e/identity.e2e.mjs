@@ -362,3 +362,43 @@ for (const width of [320, 1100]) {
     await expect(picker.getByText(first.group.name, { exact: true })).toHaveCount(0);
   });
 }
+
+test('creates a plan while keeping the previous plan and its progress', async ({ page, request }) => {
+  const first = await createPlan(request, 'before-create');
+  await page.goto(joinPath(first));
+  await page.getByLabel('Twoje imię', { exact: true }).fill('Anna E2E');
+  await page.getByRole('button', { name: 'Dołącz jako nowa osoba' }).click();
+  const firstHeading = page.getByRole('heading', { name: first.group.name, exact: true });
+  await expect(firstHeading).toBeVisible();
+  const firstMember = { group: first.group, credentials: await browserCredentials(page) };
+  await reading(page, 'Rdz 1').click();
+  await expectSaved(request, firstMember, ['s0']);
+
+  const picker = page.getByRole('dialog', { name: 'Moje plany' });
+  async function openCreator() {
+    await page.getByRole('button', { name: 'Moje plany', exact: true }).click();
+    await picker.getByRole('button', { name: 'Utwórz plan', exact: true }).click();
+  }
+  await openCreator();
+  await page.getByRole('button', { name: 'Wróć do planu', exact: true }).click();
+  await expect(firstHeading).toBeVisible();
+  await openCreator();
+  await page.getByRole('button', { name: 'Wybierz plan', exact: true }).click();
+  await expect(page.getByLabel('Twoje imię', { exact: true })).toHaveValue('Anna E2E');
+  const second = inputPlan('created-from-my-plans');
+  await page.getByText('Dostosuj plan', { exact: true }).click();
+  await page.getByLabel('Nazwa planu', { exact: true }).fill(second.name);
+  await page.locator('form').getByRole('button', { name: 'Utwórz plan', exact: true }).click();
+  await expect(page.getByRole('heading', { name: second.name, exact: true })).toBeVisible();
+  const credentials = await browserCredentials(page);
+  test.info().annotations.push({ type: 'test-plan', description: credentials.groupId });
+  const created = await readGroup(request, { group: { id: credentials.groupId } });
+  expect(created.members).toHaveLength(1);
+  expect(created.members[0]).toMatchObject({ name: 'Anna E2E', isAdmin: true });
+
+  await page.getByRole('button', { name: 'Moje plany', exact: true }).click();
+  await expect(picker.locator('[aria-current=true]')).toContainText(second.name);
+  await picker.getByRole('button', { name: first.group.name, exact: true }).click();
+  await expect(firstHeading).toBeVisible();
+  await expect(reading(page, 'Rdz 1')).toHaveAttribute('aria-pressed', 'true');
+});
