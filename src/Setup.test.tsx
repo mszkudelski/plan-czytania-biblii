@@ -270,3 +270,19 @@ it("disables creation if all custom weekdays are deselected", async () => {
   await click("So");
   expect(button("Utwórz plan").disabled).toBe(false);
 });
+
+it("opens the creator directly for a reader and returns to their plan from the first step", async () => {
+  const onCancel = vi.fn();
+  await act(async () => {
+    root.render(<Setup onCreated={() => undefined} onRecovered={() => undefined}
+      onJoinInvite={() => undefined} onCancel={onCancel} initialOwnerName="Anna"
+      error="" theme="light" onThemeChange={() => undefined} />);
+  });
+  expect(container.querySelector("h1")?.textContent).toBe("Od czego chcesz zacząć?");
+  await click("Wybierz plan");
+  expect(container.querySelector<HTMLInputElement>('input[name="ownerName"]')?.value).toBe("Anna");
+  await click("Wróć");
+  expect(onCancel).not.toHaveBeenCalled();
+  await click("Wróć do planu");
+  expect(onCancel).toHaveBeenCalledOnce();
+});

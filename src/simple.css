@@ -2205,3 +2205,12 @@ body:has(.notification-card) .install-app-card { display: none; }
 .plan-picker-list button:focus-visible {
   outline-offset: -3px;
 }
+
+.plan-picker-actions {
+  display: grid;
+  gap: 8px;
+}
+
+.plan-picker-actions button {
+  min-height: 44px;
+}
