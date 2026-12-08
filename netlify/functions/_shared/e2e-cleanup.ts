@@ -20,7 +20,7 @@ export async function registerE2eGroup(runHash: string, groupId: string) {
   await registry().setJSON(`runs/${runHash}/${groupId}`, { groupId });
   await registry().set(`owners/${groupId}`, runHash);
 }
-export type CleanupStore = "plan-czytania-biblii-groups" | "plan-czytania-biblii-recovery" | "plan-czytania-notifications";
+export type CleanupStore = "plan-czytania-biblii-groups" | "plan-czytania-biblii-recovery" | "plan-czytania-notifications" | "plan-czytania-profile-sync";
 export async function trackE2eResource(groupId: string, store: CleanupStore, key: string) {
   if (!await registry().get(`owners/${groupId}`)) return;
   await registry().setJSON(`resources/${groupId}/${encodeURIComponent(store)}/${encodeURIComponent(key)}`, { store, key });

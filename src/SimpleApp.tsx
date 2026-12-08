@@ -1,3 +1,6 @@
+import ProfileSyncSetup from "./ProfileSyncSetup";
+import { setPlanHidden, useProfileSync } from "./useProfileSync";
+import type { ProfileSnapshot } from "./lib/profile-sync";
 import PersonalTempoSettings from "./PersonalTempoSettings";
 import { projectPersonalTempo } from "./lib/personal-tempo";
 import { readingChapters } from "./lib/reading-parts";
@@ -268,6 +271,8 @@ export default function SimpleApp() {
   );
   const [transferPurpose, setTransferPurpose] = useState<"recovery" | "pairing">(() => /^#restore=/i.test(window.location.hash) ? "recovery" : "pairing");
   const [savedPlans, setSavedPlans] = useState(loadSavedPlans);
+  const [profileScreen, setProfileScreen] = useState(false);
+  const profileSync = useProfileSync(savedPlans, profileScreen, setSavedPlans);
   const [credentials, setCredentials] = useState<Credentials | null>(() => {
     const reminderPlan = new URLSearchParams(window.location.search).get("reading");
     const saved = !joinInvite && !transferCode &&
@@ -304,6 +309,7 @@ export default function SimpleApp() {
       setJoinInvite(readJoinFromHash());
       setPlanEntry(null);
       setAccessView(null);
+      setProfileScreen(false);
     }
     window.addEventListener("hashchange", readAccessLink);
     const syncSavedPlans = (event: StorageEvent) => {
@@ -466,6 +472,7 @@ export default function SimpleApp() {
   }
 
   function enter(groupData: Group, nextCredentials: Credentials, isNew = false) {
+    setPlanHidden(nextCredentials.groupId, false);
     const previous = activeCredentials.current;
     if (previous && previous.groupId !== nextCredentials.groupId) {
       rememberPlan(previous, latestGroup.current?.name);
@@ -504,6 +511,7 @@ export default function SimpleApp() {
     if (!current) return;
     activeCredentials.current = null;
     setLoading(true);
+    setPlanHidden(current.groupId, true);
     const remaining = forgetPlan(current.groupId);
     setSavedPlans(remaining);
     clearCachedGroup(current.groupId);
@@ -535,6 +543,18 @@ export default function SimpleApp() {
     saveActiveCredentials(next);
   }, [saveActiveCredentials]);
 
+  function finishProfileSync(snapshot: ProfileSnapshot, useShared: string[], paired: boolean) {
+    const plans = paired ? profileSync.connect(snapshot, useShared) : profileSync.apply(snapshot, useShared);
+    const current = activeCredentials.current;
+    const activePlan = current && plans.find(plan => plan.credentials.groupId === current.groupId);
+    setProfileScreen(false);
+    if (activePlan && activePlan.credentials.memberId !== current?.memberId) {
+      openSavedPlan(activePlan);
+    } else if (!current && plans[0]) {
+      openSavedPlan(plans[0]);
+    }
+  }
+
   const canResumeInvite = Boolean(
     joinInvite && credentials?.groupId === joinInvite.groupId,
   );
@@ -543,12 +563,34 @@ export default function SimpleApp() {
   const currentName = group?.members?.find(member => member.id === credentials?.memberId)?.name;
   const planPicker = credentials && (
     <PlanPicker plans={savedPlans} groupId={credentials.groupId} groupName={group?.name}
-      onSelect={openSavedPlan} onJoin={() => setPlanEntry("join")} onCreate={() => setPlanEntry("create")} />
+      onSelect={openSavedPlan} onJoin={() => setPlanEntry("join")} onCreate={() => setPlanEntry("create")}
+      onOpen={profileSync.refresh} onProfileSync={() => setProfileScreen(true)} />
   );
 
   let content: React.ReactNode;
 
-  if (accessView === "recover") {
+  if (profileScreen) {
+    content = (
+      <main className="setup-page">
+        <div className="setup-box join-box">
+          <div className="setup-top"><Brand /><ThemeToggle theme={theme} onChange={setTheme} /></div>
+          <ProfileSyncSetup
+            linked={profileSync.linked}
+            canIssue={Boolean(credentials || savedPlans.length)}
+            refreshError={profileSync.error}
+            conflicts={profileSync.conflicts}
+            onIssued={profileSync.connect}
+            onPaired={snapshot => finishProfileSync(snapshot, snapshot.plans.map(plan => plan.credentials.groupId), true)}
+            onResolved={(snapshot, useShared) => finishProfileSync(snapshot, useShared, false)}
+            onDisconnect={profileSync.disconnect}
+            onBack={() => setProfileScreen(false)}
+            qr={code => <QrCode value={code} label="Kod QR do synchronizacji planów" />}
+            scanner={(onScan, close) => <TransferQrScanner onScan={onScan} onClose={close} />}
+          />
+        </div>
+      </main>
+    );
+  } else if (accessView === "recover") {
     content = <RecoverAccessSetup onBack={() => setAccessView(null)}
       onAdminCode={() => setAccessView("admin")}
       onTransfer={() => setAccessView("transfer")} theme={theme} onThemeChange={setTheme} />;
@@ -598,6 +640,7 @@ export default function SimpleApp() {
         onCreated={(group, credentials) => enter(group, credentials, true)}
         onRecovered={enter}
         onJoinInvite={setJoinInvite}
+        onProfileSync={() => setProfileScreen(true)}
         onCancel={planEntry === "create" ? () => dismissAccess() : undefined}
         initialOwnerName={currentName}
         error={planEntry === "create" ? "" : error}
@@ -828,20 +871,22 @@ function InstallApp() {
   );
 }
 
-function PlanPicker({ plans, groupId, groupName, onSelect, onJoin, onCreate }: {
+function PlanPicker({ plans, groupId, groupName, onSelect, onJoin, onCreate, onOpen, onProfileSync }: {
   plans: SavedPlan[];
   groupId: string;
   groupName?: string;
   onSelect: (plan: SavedPlan) => void;
   onJoin: () => void;
   onCreate: () => void;
+  onOpen: () => void;
+  onProfileSync: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const currentLabel = groupName ?? plans.find(plan => plan.credentials.groupId === groupId)?.name ?? "Zapisany plan";
   return (
     <div className="plan-picker">
       <button type="button" className="plan-picker-trigger" aria-haspopup="dialog"
-        onClick={() => dialog.current?.showModal()}>
+        onClick={() => { dialog.current?.showModal(); onOpen(); }}>
         <Icon name="plan" size={17} /> Moje plany
       </button>
       <dialog ref={dialog} className="plan-picker-dialog" aria-labelledby="plan-picker-title">
@@ -870,6 +915,9 @@ function PlanPicker({ plans, groupId, groupName, onSelect, onJoin, onCreate }: {
           </button>
           <button type="button" className="scanner-button" onClick={() => { dialog.current?.close(); onJoin(); }}>
             Dołącz do kolejnego planu
+          </button>
+          <button type="button" className="link-button" onClick={() => { dialog.current?.close(); onProfileSync(); }}>
+            Synchronizacja planów
           </button>
         </div>
       </dialog>
@@ -1412,10 +1460,12 @@ function JoinEntrySetup({
 function LandingPage({
   error,
   onChoose,
+  onProfileSync,
   theme,
   onThemeChange,
 }: {
   error: string;
+  onProfileSync?: () => void;
   onChoose: (choice: "transfer" | "create" | "join" | "recover") => void;
   theme: Theme;
   onThemeChange: (theme: Theme) => void;
@@ -1444,6 +1494,9 @@ function LandingPage({
               Dołącz do istniejącego planu
             </button>
           </div>
+          {onProfileSync && <button type="button" className="link-button landing-transfer" onClick={onProfileSync}>
+            Synchronizacja planów
+          </button>}
           <button type="button" className="link-button landing-transfer" onClick={() => onChoose("transfer")}>
             Mam już plan na innym urządzeniu → połącz urządzenie
           </button>
@@ -1482,6 +1535,7 @@ export function Setup({
   onCreated,
   onRecovered,
   onJoinInvite,
+  onProfileSync,
   onCancel,
   initialOwnerName = "",
   error: initialError,
@@ -1490,6 +1544,7 @@ export function Setup({
 }: {
   onCreated: (group: Group, credentials: Credentials) => void;
   onRecovered: (group: Group, credentials: Credentials) => void;
+  onProfileSync?: () => void;
   onJoinInvite: (invite: JoinInvite) => void;
   onCancel?: () => void;
   initialOwnerName?: string;
@@ -1662,6 +1717,7 @@ Zasady:
       <LandingPage
         error={error}
         onChoose={setView}
+        onProfileSync={onProfileSync}
         theme={theme}
         onThemeChange={onThemeChange}
       />

@@ -1,3 +1,4 @@
+import type { PairingPreview, ProfileChoice, ProfileSnapshot } from "./profile-sync";
 import type { PlanReplacementInput } from "./plan-replacement";
 import type { RecoveryPromptPreference, RecoveryPromptAction } from "./recovery-prompt";
 import type {
@@ -140,6 +141,34 @@ export function forgetPlan(groupId: string): SavedPlan[] {
   const plans = loadSavedPlans().filter(plan => plan.credentials.groupId !== groupId);
   localStorage.setItem(SAVED_PLANS_KEY, JSON.stringify(plans));
   return plans;
+}
+
+export function savePlanList(plans: SavedPlan[]) {
+  localStorage.setItem(SAVED_PLANS_KEY, JSON.stringify(plans));
+}
+
+function profileRequest<T>(action: string, data?: object) {
+  return request<T>("/profile-sync/" + action, { method: "POST", body: JSON.stringify(data ?? {}) });
+}
+
+export function syncProfilePlans(plans: Credentials[], choices?: ProfileChoice[]) {
+  return profileRequest<ProfileSnapshot>("sync", { plans, choices });
+}
+
+export function issueProfileCode(plans: Credentials[]) {
+  return profileRequest<ProfileSnapshot & { code: string; expiresAt: string }>("issue", { plans });
+}
+
+export function previewProfileCode(code: string, attemptId: string, plans: Credentials[]) {
+  return profileRequest<PairingPreview>("preview", { code, attemptId, plans });
+}
+
+export function redeemProfileCode(code: string, attemptId: string, plans: Credentials[], choices: ProfileChoice[]) {
+  return profileRequest<ProfileSnapshot>("redeem", { code, attemptId, plans, choices });
+}
+
+export function disconnectProfileDevice() {
+  return profileRequest<{ ok: boolean }>("disconnect");
 }
 
 export function clearCredentials() {
