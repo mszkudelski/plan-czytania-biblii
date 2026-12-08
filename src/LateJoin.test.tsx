@@ -4,11 +4,14 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import SimpleApp, { Dashboard } from "./SimpleApp";
 import Onboarding from "./Onboarding";
+import { loadCredentials, saveCredentials } from "./lib/api";
+import { saveCachedGroup } from "./lib/plan-cache";
 import type { Group } from "./types";
 import { createReadingStart } from "./lib/personal-schedule";
 const include = vi.hoisted(() => vi.fn());
 const getInvitedGroup = vi.hoisted(() => vi.fn());
 vi.mock("./lib/api", async importOriginal => ({ ...await importOriginal<typeof import("./lib/api")>(), includeSkippedReadings: include, getGroup: getInvitedGroup }));
+vi.mock("./NotificationSettings", () => ({ default: () => null }));
 vi.mock("./RecoveryPrompt", () => ({ default: () => null }));
 vi.mock("./ReminderPrompt", () => ({ default: () => null }));
 let root: Root, container: HTMLDivElement;
@@ -20,7 +23,7 @@ beforeEach(() => {
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
 });
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
-function button(label: string) { return [...container.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === label || b.getAttribute("aria-label") === label)!; }
+function button(label: string) { return [...container.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.trim() === label || b.getAttribute("aria-label") === label)!; }
 async function click(element: HTMLElement) { expect(element).toBeTruthy(); await act(async () => element.click()); }
 async function render(choice: "beginning" | "group") {
   const group: Group = { id: "g", name: "Test", createdAt: today, startDate: "2026-10-24",
@@ -91,4 +94,40 @@ it("shows concise join choices and progressively discloses context for the selec
   await click(help.querySelector('summary')!); expect(help.open).toBe(false); expect(radios[1].checked).toBe(true);
   expect(container.querySelector('input[name="name"]')).toBeTruthy();
   expect(getInvitedGroup).toHaveBeenCalledWith("g");
+});
+
+it("finishes disabling the active plan's device reminder before removing the active session", async () => {
+  const group: Group = {
+    id: "g", name: "Test", createdAt: today, startDate: today,
+    frequency: { kind: "daily", days: [0, 1, 2, 3, 4, 5, 6] },
+    members: [{ id: "m", name: "Test", color: "green", isAdmin: true }],
+    planDays: [{ id: "d0", index: 0, date: today, title: "", segments: [{ id: "s0", label: "Rdz 1", section: "Biblia" }] }],
+    progress: { m: {} },
+  };
+  vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
+  const deviceId = "15b745ca-c9e6-4151-be86-8da5a276de3f";
+  localStorage.setItem("reading-notification-device", deviceId);
+  localStorage.setItem("plan-czytania-biblii-theme", "light");
+  saveCredentials(credentials);
+  saveCachedGroup(group);
+  let finishReminder!: (response: Response) => void;
+  const reminder = new Promise<Response>(resolve => { finishReminder = resolve; });
+  const fetchMock = vi.fn((path: string, options?: RequestInit) => {
+    if (path === "/api/groups/g/notifications") return reminder;
+    if (options?.method === "DELETE") return Promise.resolve(Response.json({ ok: true }));
+    return Promise.resolve(Response.json({ group, credentials }));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+
+  await act(async () => root.render(<SimpleApp />));
+  await click(button("Ustawienia"));
+  await click(button("Wyloguj"));
+  await click(button("Wyloguj z tego urządzenia"));
+  expect(fetchMock).toHaveBeenCalledWith("/api/groups/g/notifications", expect.objectContaining({
+    method: "POST",
+    body: JSON.stringify({ ...credentials, deviceId, action: "disable" }),
+  }));
+  expect(loadCredentials()).toEqual(credentials);
+  await act(async () => finishReminder(Response.json(null)));
+  expect(loadCredentials()).toBeNull();
 });
