@@ -507,7 +507,6 @@ export default function SimpleApp() {
     const remaining = forgetPlan(current.groupId);
     setSavedPlans(remaining);
     clearCachedGroup(current.groupId);
-    clearCredentials();
     const clear = sessionWrite.current.then(() => clearSession()).catch(() => undefined);
     sessionWrite.current = clear;
     const disable = disableReminder
@@ -515,6 +514,7 @@ export default function SimpleApp() {
       : Promise.resolve();
     await Promise.all([clear, disable]);
     if (activeCredentials.current) return;
+    clearCredentials();
     if (remaining[0]) {
       openSavedPlan(remaining[0]);
     } else {
