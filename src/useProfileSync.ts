@@ -34,13 +34,16 @@ export function devicePlans(): Credentials[] {
 
 export function applySyncedPlans(snapshot: ProfileSnapshot, useShared: string[] = []) {
   const hidden = new Set(hiddenPlans());
+  const explicit = new Set(useShared);
+  let changedHidden = false;
   const local = new Map(loadSavedPlans().map(plan => [plan.credentials.groupId, plan]));
   const conflicts: ProfileConflict[] = [];
   for (const plan of snapshot.plans) {
     const groupId = plan.credentials.groupId;
+    if (explicit.has(groupId) && hidden.delete(groupId)) changedHidden = true;
     if (hidden.has(groupId)) continue;
     const existing = local.get(groupId);
-    if (!existing || useShared.includes(groupId)) {
+    if (!existing || explicit.has(groupId)) {
       local.set(groupId, { credentials: plan.credentials, name: plan.name });
     } else if (existing.credentials.memberId !== plan.credentials.memberId) {
       const known = snapshot.conflicts.find(conflict => conflict.groupId === groupId);
@@ -53,6 +56,7 @@ export function applySyncedPlans(snapshot: ProfileSnapshot, useShared: string[] 
       });
     }
   }
+  if (changedHidden) localStorage.setItem(HIDDEN_KEY, JSON.stringify([...hidden]));
   const plans = [...local.values()];
   if (JSON.stringify(loadSavedPlans()) !== JSON.stringify(plans)) savePlanList(plans);
   return { plans, conflicts };
