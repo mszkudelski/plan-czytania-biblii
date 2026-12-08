@@ -22,6 +22,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -117,6 +118,7 @@ type IconName =
   | "sun"
   | "left"
   | "right"
+  | "down"
   | "double-left"
   | "double-right"
   | "install"
@@ -186,6 +188,7 @@ function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
     ),
     left: <path d="m15 18-6-6 6-6" />,
     right: <path d="m9 18 6-6-6-6" />,
+    down: <path d="m6 9 6 6 6-6" />,
     "double-left": <path d="m11 17-5-5 5-5m7 10-5-5 5-5" />,
     "double-right": <path d="m6 17 5-5-5-5m7 10 5-5-5-5" />,
     install: (
@@ -674,6 +677,9 @@ export default function SimpleApp() {
         syncMessage={syncMessage}
         onRefresh={() => setRetry((current) => current + 1)}
         planPicker={planPicker}
+        readingTitle={<ReadingPlanTitle name={group.name}
+          plans={savedPlans.filter(plan => plan.credentials.groupId !== group.id)}
+          onSelect={openSavedPlan} onOpen={profileSync.refresh} />}
         onLeave={() => void disconnectPlan(true)}
       />
     );
@@ -879,6 +885,62 @@ function InstallApp() {
         </div>
       )}
     </>
+  );
+}
+
+export function ReadingPlanTitle({ name, plans, onSelect, onOpen }: {
+  name: string;
+  plans: SavedPlan[];
+  onSelect: (plan: SavedPlan) => void;
+  onOpen: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const title = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const listId = useId();
+  useEffect(() => {
+    if (!open) return;
+    function closeOutside(event: PointerEvent) {
+      if (!title.current?.contains(event.target as Node)) setOpen(false);
+    }
+    document.addEventListener("pointerdown", closeOutside);
+    return () => document.removeEventListener("pointerdown", closeOutside);
+  }, [open]);
+
+  if (!plans.length) return <PageTitle title={name} />;
+  return (
+    <div className="page-title reading-plan-title" ref={title}
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+      onKeyDown={event => {
+        if (event.key !== "Escape" || !open) return;
+        event.preventDefault();
+        setOpen(false);
+        trigger.current?.focus();
+      }}>
+      <h1>
+        <button type="button" className="reading-plan-trigger" ref={trigger}
+          aria-expanded={open} aria-controls={open ? listId : undefined} aria-description="Zmień plan"
+          onClick={() => {
+            if (!open) onOpen();
+            setOpen(!open);
+          }}>
+          {name}<Icon name="down" size={16} />
+        </button>
+      </h1>
+      {open && (
+        <ul className="reading-plan-options" id={listId} aria-label="Inne plany">
+          {plans.map(plan => (
+            <li key={plan.credentials.groupId}>
+              <button type="button" onClick={() => { setOpen(false); onSelect(plan); }}>
+                {plan.name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -1832,6 +1894,7 @@ export function Dashboard({
   onRefresh,
   onLeave,
   planPicker,
+  readingTitle,
 }: {
   credentials: Credentials;
   group: Group;
@@ -1845,6 +1908,7 @@ export function Dashboard({
   onRefresh: () => void;
   onLeave: () => void;
   planPicker?: ReactNode;
+  readingTitle?: ReactNode;
 }) {
   const [tab, updateTab] = useState<Tab>("today");
   const [requestedReading, setRequestedReading] = useState<{ dayId: string }>();
@@ -2030,6 +2094,7 @@ export function Dashboard({
             savingProgress={progressQueue.hasPending}
             active={tab === "today"}
             requestedReading={requestedReading}
+            readingTitle={readingTitle}
             member={member}
             onToggle={toggle}
             onError={setProgressError}
@@ -2096,6 +2161,7 @@ export function TodayView({
   onWaitForSegments,
   savingProgress = false,
   requestedReading,
+  readingTitle,
 }: {
   group: Group;
   credentials: Credentials;
@@ -2107,6 +2173,7 @@ export function TodayView({
   onWaitForSegments: (segmentIds: string[]) => Promise<void>;
   savingProgress?: boolean;
   requestedReading?: { dayId: string };
+  readingTitle?: ReactNode;
 }) {
   const [recoveryDetailsOpen, setRecoveryDetailsOpen] = useState(false);
   const recoveryTrigger = useRef<HTMLButtonElement>(null);
@@ -2537,7 +2604,7 @@ export function TodayView({
 
   return (
     <div className="reading-home">
-      <PageTitle title={group.name} />
+      {readingTitle ?? <PageTitle title={group.name} />}
       <section className="reading-summary" aria-label="Podsumowanie planu">
         <div className="reading-stat">
           <div className="reading-progress-donut" role="progressbar" aria-label="Postęp całego planu"

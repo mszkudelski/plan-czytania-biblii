@@ -3,7 +3,7 @@ import { readingChapters } from "./lib/reading-parts";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { Dashboard } from "./SimpleApp";
+import { Dashboard, ReadingPlanTitle } from "./SimpleApp";
 import Onboarding from "./Onboarding";
 import { applyChapterProgress } from "./lib/chapter-progress";
 import type { Group } from "./types";
@@ -98,4 +98,31 @@ it("waits for the dashboard queue to receive verified progress before freezing r
   await act(async () => render(fresh, true));
   expect(container.querySelector(".simple-readings strong")?.textContent).toBe("Rdz 4");
   expect(container.querySelector(".reading-extra strong")?.textContent).toBe("Rdz 5");
+});
+
+it("offers the title dropdown only when another plan is available", async () => {
+  const other = { name: "Drugi plan", credentials: { ...credentials, groupId: "other" } };
+  const onSelect = vi.fn();
+  const onOpen = vi.fn();
+  await act(async () => root.render(<ReadingPlanTitle name="Pierwszy plan" plans={[]} onSelect={onSelect} onOpen={onOpen} />));
+  expect(container.querySelector("h1")?.textContent).toBe("Pierwszy plan");
+  expect(container.querySelector("button")).toBeNull();
+
+  await act(async () => root.render(<ReadingPlanTitle name="Pierwszy plan" plans={[other]} onSelect={onSelect} onOpen={onOpen} />));
+  const trigger = button("Pierwszy plan");
+  expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  await click(trigger);
+  expect(onOpen).toHaveBeenCalledOnce();
+  expect(trigger.getAttribute("aria-expanded")).toBe("true");
+  const option = button("Drugi plan");
+  await act(async () => option.focus());
+  await act(async () => option.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  expect(document.activeElement).toBe(trigger);
+  expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  expect(button("Drugi plan")).toBeUndefined();
+
+  await click(trigger);
+  await click(button("Drugi plan"));
+  expect(onSelect).toHaveBeenCalledWith(other);
+  expect(trigger.getAttribute("aria-expanded")).toBe("false");
 });
