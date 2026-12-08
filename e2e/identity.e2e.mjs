@@ -297,3 +297,113 @@ for (const width of [1280, 390]) {
     await expect(summary).not.toContainText('Codziennie');
   });
 }
+
+for (const width of [320, 1100]) {
+  test(`joins and switches between plans with independent progress at ${width}px`, async ({ page, request }) => {
+    await page.setViewportSize({ width, height: 750 });
+    const first = await createPlan(request, 'multi-first');
+    const second = await createPlan(request, 'multi-second');
+    const heading = session => page.getByRole('heading', { name: session.group.name, exact: true });
+    const picker = page.getByRole('dialog', { name: 'Moje plany' });
+    async function openPicker() {
+      const trigger = page.getByRole('button', { name: 'Moje plany', exact: true });
+      await expect(trigger).toHaveCount(0);
+      await tab(page, 'Ustawienia').click();
+      await trigger.click();
+      await expect(picker).toBeVisible();
+    }
+
+    await page.goto(joinPath(first));
+    await page.getByLabel('Twoje imię', { exact: true }).fill('Anna E2E');
+    await page.getByRole('button', { name: 'Dołącz jako nowa osoba' }).click();
+    await expect(heading(first)).toBeVisible();
+    const firstMember = { group: first.group, credentials: await browserCredentials(page) };
+    await reading(page, 'Rdz 1').click();
+    await expectSaved(request, firstMember, ['s0']);
+
+    await openPicker();
+    await expect(picker.locator('[aria-current=true]')).toContainText(first.group.name);
+    await picker.getByRole('button', { name: 'Dołącz do kolejnego planu' }).click();
+    await page.getByLabel('Link zaproszenia').fill(new URL(joinPath(second), process.env.E2E_BASE_URL).href);
+    await page.getByRole('button', { name: 'Otwórz zaproszenie' }).click();
+    await expect(page.getByLabel('Twoje imię', { exact: true })).toHaveValue('Anna E2E');
+    await page.getByRole('button', { name: 'Wróć do planu' }).click();
+    await expect(heading(first)).toBeVisible();
+
+    await page.goto(joinPath(second));
+    await expect(page.getByLabel('Twoje imię', { exact: true })).toHaveValue('Anna E2E');
+    await page.getByRole('button', { name: 'Dołącz jako nowa osoba' }).click();
+    await expect(heading(second)).toBeVisible();
+    const secondMember = { group: second.group, credentials: await browserCredentials(page) };
+    await expect(reading(page, 'Rdz 1')).toHaveAttribute('aria-pressed', 'false');
+    await reading(page, 'Mt 1').click();
+    await expectSaved(request, secondMember, ['s1']);
+
+    await page.reload();
+    await expect(heading(second)).toBeVisible();
+    await openPicker();
+    await expect(picker.locator('[aria-current=true]')).toContainText(second.group.name);
+    expect(await picker.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    await picker.getByRole('button', { name: first.group.name, exact: true }).click();
+    await expect(heading(first)).toBeVisible();
+    await expect(reading(page, 'Rdz 1')).toHaveAttribute('aria-pressed', 'true');
+    await expect(reading(page, 'Mt 1')).toHaveAttribute('aria-pressed', 'false');
+
+    await page.goto(joinPath(second));
+    await page.getByRole('button', { name: 'Otwórz plan', exact: true }).click();
+    await expect(heading(second)).toBeVisible();
+    expect((await readGroup(request, second)).members).toHaveLength(2);
+    await expect(reading(page, 'Mt 1')).toHaveAttribute('aria-pressed', 'true');
+
+    await page.goto('/?' + new URLSearchParams({ reading: first.group.id, day: 'd0' }));
+    await expect(heading(first)).toBeVisible();
+    await tab(page, 'Ustawienia').click();
+    await page.getByRole('button', { name: 'Wyloguj', exact: true }).click();
+    await page.getByRole('button', { name: 'Wyloguj z tego urządzenia', exact: true }).click();
+    await expect(heading(second)).toBeVisible();
+    await openPicker();
+    await expect(picker.getByText(first.group.name, { exact: true })).toHaveCount(0);
+  });
+}
+
+test('creates a plan while keeping the previous plan and its progress', async ({ page, request }) => {
+  const first = await createPlan(request, 'before-create');
+  await page.goto(joinPath(first));
+  await page.getByLabel('Twoje imię', { exact: true }).fill('Anna E2E');
+  await page.getByRole('button', { name: 'Dołącz jako nowa osoba' }).click();
+  const firstHeading = page.getByRole('heading', { name: first.group.name, exact: true });
+  await expect(firstHeading).toBeVisible();
+  const firstMember = { group: first.group, credentials: await browserCredentials(page) };
+  await reading(page, 'Rdz 1').click();
+  await expectSaved(request, firstMember, ['s0']);
+
+  const picker = page.getByRole('dialog', { name: 'Moje plany' });
+  async function openCreator() {
+    await tab(page, 'Ustawienia').click();
+    await page.getByRole('button', { name: 'Moje plany', exact: true }).click();
+    await picker.getByRole('button', { name: 'Utwórz plan', exact: true }).click();
+  }
+  await openCreator();
+  await page.getByRole('button', { name: 'Wróć do planu', exact: true }).click();
+  await expect(firstHeading).toBeVisible();
+  await openCreator();
+  await page.getByRole('button', { name: 'Wybierz plan', exact: true }).click();
+  await expect(page.getByLabel('Twoje imię', { exact: true })).toHaveValue('Anna E2E');
+  const second = inputPlan('created-from-my-plans');
+  await page.getByText('Dostosuj plan', { exact: true }).click();
+  await page.getByLabel('Nazwa planu', { exact: true }).fill(second.name);
+  await page.locator('form').getByRole('button', { name: 'Utwórz plan', exact: true }).click();
+  await expect(page.getByRole('heading', { name: second.name, exact: true })).toBeVisible();
+  const credentials = await browserCredentials(page);
+  test.info().annotations.push({ type: 'test-plan', description: credentials.groupId });
+  const created = await readGroup(request, { group: { id: credentials.groupId } });
+  expect(created.members).toHaveLength(1);
+  expect(created.members[0]).toMatchObject({ name: 'Anna E2E', isAdmin: true });
+
+  await tab(page, 'Ustawienia').click();
+  await page.getByRole('button', { name: 'Moje plany', exact: true }).click();
+  await expect(picker.locator('[aria-current=true]')).toContainText(second.name);
+  await picker.getByRole('button', { name: first.group.name, exact: true }).click();
+  await expect(firstHeading).toBeVisible();
+  await expect(reading(page, 'Rdz 1')).toHaveAttribute('aria-pressed', 'true');
+});

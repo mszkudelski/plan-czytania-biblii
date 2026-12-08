@@ -2093,3 +2093,136 @@ body:has(.notification-card) .install-app-card { display: none; }
   .simple-header .simple-brand { min-width: 0; white-space: normal; }
   .simple-header .simple-brand > span, .simple-header .header-tools { flex-shrink: 0; }
 }
+
+.plan-picker {
+  margin-bottom: 12px;
+}
+
+.plan-picker-trigger {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 10px;
+  color: var(--green);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--paper);
+  font: inherit;
+  font-size: .85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.settings-plan-picker .plan-picker {
+  margin: 0;
+}
+
+.settings-plan-picker .plan-picker-trigger {
+  width: 100%;
+  min-height: 56px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 12px;
+}
+
+.plan-picker-trigger:hover,
+.plan-picker-list button:hover {
+  background: var(--subtle);
+}
+
+.plan-picker-dialog {
+  box-sizing: border-box;
+  width: min(440px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 20px;
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--paper);
+}
+
+.plan-picker-dialog::backdrop {
+  background: rgba(31, 39, 33, .45);
+}
+
+.plan-picker-dialog header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.plan-picker-dialog header h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.plan-picker-dialog header button {
+  position: static;
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.plan-picker-list {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 18px;
+  padding: 0;
+  list-style: none;
+}
+
+.plan-picker-list li {
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  overflow: hidden;
+}
+
+.plan-picker-current,
+.plan-picker-list button {
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+
+.plan-picker-current {
+  display: grid;
+  gap: 4px;
+  background: var(--subtle);
+}
+
+.plan-picker-current span {
+  color: var(--muted);
+  font-size: .8rem;
+}
+
+.plan-picker-list button {
+  display: flex;
+  min-height: 44px;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+  color: inherit;
+  border: 0;
+  background: transparent;
+  font: inherit;
+}
+
+.plan-picker-list button svg {
+  flex-shrink: 0;
+}
+
+.plan-picker-list button:focus-visible {
+  outline-offset: -3px;
+}
+
+.plan-picker-actions {
+  display: grid;
+  gap: 8px;
+}
+
+.plan-picker-actions button {
+  min-height: 44px;
+}
