@@ -131,3 +131,17 @@ it("finishes disabling the active plan's device reminder before removing the act
   await act(async () => finishReminder(Response.json(null)));
   expect(loadCredentials()).toBeNull();
 });
+
+it("offers newly synchronized plans on a linked device without an active plan", async () => {
+  localStorage.setItem("plan-czytania-biblii-theme", "light");
+  localStorage.setItem("reading-profile-link", "previously-linked");
+  vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
+  vi.stubGlobal("fetch", vi.fn((path: string) => Promise.resolve(path === "/api/session"
+    ? Response.json({ error: "No active plan" }, { status: 401 })
+    : Response.json({ conflicts: [], plans: [{ name: "Shared", memberName: "Anna", credentials }] }))));
+
+  await act(async () => root.render(<SimpleApp />));
+  expect(loadCredentials()).toBeNull();
+  expect(button("Moje plany")).toBeTruthy();
+  expect(container.querySelector(".plan-picker-dialog")?.textContent).toContain("Shared");
+});
