@@ -1,6 +1,6 @@
 import { createReadingStart } from "./personal-schedule";
 import { applyChapterProgress } from "./chapter-progress";
-import { replaceGroupPlan, restoreGroupPlan, planRestoreAvailable, type SavedPlan, type PlanReplacementInput } from "./plan-replacement";
+import { resetGroupPlan, replaceGroupPlan, restoreGroupPlan, planRestoreAvailable, type SavedPlan, type PlanReplacementInput, type PlanResetInput } from "./plan-replacement";
 import { DEFAULT_RECOVERY_PROMPT, recoveryPromptPreference, type RecoveryPromptPreference, type RecoveryPromptAction } from "./recovery-prompt";
 import type {
   Credentials,
@@ -345,6 +345,18 @@ export function localReplacePlan(credentials: Credentials, input: PlanReplacemen
   }
   if (!member?.isAdmin) throw new Error("Tylko administrator może podmienić plan.");
   all[group.id] = replaceGroupPlan(group, input);
+  saveAll(all);
+  return publicGroup(all[group.id]);
+}
+
+export function localResetPlan(credentials: Credentials, input: PlanResetInput): Group {
+  requireLocalMember(credentials);
+  const all = loadAll();
+  const group = all[credentials.groupId];
+  if (!group.members.find(member => member.id === credentials.memberId)?.isAdmin) {
+    throw new Error("Tylko administrator może zresetować plan.");
+  }
+  all[group.id] = resetGroupPlan(group, input);
   saveAll(all);
   return publicGroup(all[group.id]);
 }

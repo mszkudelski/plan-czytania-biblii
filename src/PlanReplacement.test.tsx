@@ -12,6 +12,7 @@ it("offers replacement only to an administrator and blocks it during pending pro
     credentials={{ groupId: "g", memberId, token: "" }} disabled={disabled} onReplace={() => {}} />);
   expect(render("b")).toBe("");
   expect(render("a")).toContain("Podmień plan");
+  expect(render("a")).toContain("Zresetuj plan");
   expect(render("a", true)).toContain('disabled=""');
 });
 
