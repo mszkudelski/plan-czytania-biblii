@@ -121,6 +121,7 @@ test('a participant cannot see the replacement action', async ({ page, request }
   await openPlan(page, await joined.json());
   await tab(page, 'Ustawienia').click();
   await expect(page.getByRole('button', { name: 'Podmień plan', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Zresetuj plan', exact: true })).toHaveCount(0);
   const downloaded = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Pobierz plan CSV', exact: true }).click();
   const file = await downloaded;
@@ -153,7 +154,7 @@ test('administrator restores the previous plan and group progress through confir
   await openPlan(page, owner);
   await tab(page, 'Ustawienia').click();
   const card = page.locator('.plan-restore');
-  await expect(card).toContainText('przez 7 dni od podmiany');
+  await expect(card).toContainText('przez 7 dni od zmiany planu');
   await card.getByRole('button', { name: 'Przywróć poprzedni plan', exact: true }).click();
   const confirmation = page.getByRole('group', { name: 'Potwierdź przywrócenie planu' });
   await expect(confirmation).toContainText('Późniejsze zaznaczenia zostaną cofnięte');
@@ -185,4 +186,40 @@ test('administrator restores the previous plan and group progress through confir
   await expectSaved(request, owner, []);
   await saveProgress(request, owner, first);
   await expectSaved(request, owner, [first]);
+});
+
+test('administrator confirms a new start and clears reading marks for the whole group', async ({ page, request }) => {
+  const owner = await createPlan(request, 'reset-plan');
+  const joined = await request.post(`/api/groups/${owner.group.id}/join`, {
+    data: { name: 'Anna E2E', inviteToken: owner.credentials.inviteToken },
+  });
+  expect(joined.status()).toBe(201);
+  const member = await joined.json();
+  await saveProgress(request, owner, 's0');
+  await saveProgress(request, member, 's1');
+  await openPlan(page, owner);
+  await tab(page, 'Ustawienia').click();
+  const action = page.getByRole('button', { name: 'Zresetuj plan', exact: true });
+  const form = page.getByRole('form', { name: 'Reset planu grupy' });
+  await action.click();
+  await form.getByRole('button', { name: 'Anuluj reset' }).click();
+  await expect(form).toHaveCount(0);
+  await expectSaved(request, owner, ['s0']);
+  await expectSaved(request, member, ['s1']);
+
+  await action.click();
+  await form.getByLabel('Nowa data rozpoczęcia').fill(TODAY);
+  const response = page.waitForResponse(item => new URL(item.url()).pathname === path(owner) + '/reset');
+  await form.getByRole('button', { name: 'Zresetuj plan dla całej grupy' }).click();
+  expect((await response).status()).toBe(200);
+  await expect(page.getByRole('status').filter({ hasText: 'Plan został zresetowany' })).toBeVisible();
+  await expectSaved(request, owner, []);
+  await expectSaved(request, member, []);
+  const fresh = await readGroup(request, owner);
+  expect(fresh.startDate).toBe(TODAY);
+  expect(fresh.planDays.flatMap(day => day.segments.map(segment => segment.label)))
+    .toEqual(owner.group.planDays.flatMap(day => day.segments.map(segment => segment.label)));
+  await page.reload();
+  await tab(page, 'Ustawienia').click();
+  await expect(page.getByRole('button', { name: 'Przywróć poprzedni plan' })).toBeVisible();
 });

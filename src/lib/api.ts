@@ -1,5 +1,5 @@
 import type { PairingPreview, ProfileChoice, ProfileSnapshot } from "./profile-sync";
-import type { PlanReplacementInput } from "./plan-replacement";
+import type { PlanReplacementInput, PlanResetInput } from "./plan-replacement";
 import type { RecoveryPromptPreference, RecoveryPromptAction } from "./recovery-prompt";
 import type {
   Credentials,
@@ -11,6 +11,7 @@ import type {
 import {
   localCreateGroup,
   localReplacePlan,
+  localResetPlan,
   localRestorePlan,
   localRecoveryPrompt,
   localCreateRecoveryCode,
@@ -367,6 +368,13 @@ export async function recoveryPromptSettings(credentials: Credentials, action: "
 export async function replacePlan(credentials: Credentials, input: PlanReplacementInput) {
   if (useLocalOnly()) return localReplacePlan(credentials, input);
   return request<Group>(`/groups/${credentials.groupId}/plan`, {
+    method: "POST", body: JSON.stringify({ ...credentials, ...input }),
+  });
+}
+
+export async function resetPlan(credentials: Credentials, input: PlanResetInput) {
+  if (useLocalOnly()) return localResetPlan(credentials, input);
+  return request<Group>(`/groups/${credentials.groupId}/plan/reset`, {
     method: "POST", body: JSON.stringify({ ...credentials, ...input }),
   });
 }

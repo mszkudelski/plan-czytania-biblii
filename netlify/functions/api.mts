@@ -1,6 +1,6 @@
 import { nextTempo } from "../../src/lib/personal-tempo";
 import { createReadingStart, readingStartDate } from "../../src/lib/personal-schedule";
-import { replaceGroupPlan, restoreGroupPlan, planRestoreAvailable, replacementPlanError, type SavedPlan, type PlanReplacementInput } from "../../src/lib/plan-replacement";
+import { isPlanDate, resetGroupPlan, replaceGroupPlan, restoreGroupPlan, planRestoreAvailable, replacementPlanError, type SavedPlan, type PlanReplacementInput, type PlanResetInput } from "../../src/lib/plan-replacement";
 import { DEFAULT_RECOVERY_PROMPT, recoveryPromptPreference, type RecoveryPromptPreference } from "../../src/lib/recovery-prompt";
 import { getStore } from "@netlify/blobs";
 import { profileSync } from "./_shared/profile-sync";
@@ -671,13 +671,11 @@ async function replacePlan(request: Request, groupId: string) {
   if (body.groupId !== groupId) return error("Nieprawidłowy link dostępu.", 401);
   const planDays = validatePlanDays(body.planDays);
   const frequency = body.frequency;
-  const validDate = (value: unknown) => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)
-    && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
-  if (!planDays || !validDate(body.startDate) || typeof body.expectedRevision !== "string" ||
+  if (!planDays || !isPlanDate(body.startDate) || typeof body.expectedRevision !== "string" ||
       !frequency || !["daily", "weekdays", "custom"].includes(frequency.kind) ||
       !Array.isArray(frequency.days) || (frequency.kind === "custom" && !frequency.days.length) ||
       !frequency.days.every(day => Number.isInteger(day) && day >= 0 && day <= 6) ||
-      planDays.some(day => !validDate(day.date) || day.segments.some(segment => !segment.label))) {
+      planDays.some(day => !isPlanDate(day.date) || day.segments.some(segment => !segment.label))) {
     return error("Nieprawidłowy plan, daty lub dni czytania.");
   }
   // Reject oversized text before normalization; otherwise preview and save could match different passages.
@@ -697,6 +695,31 @@ async function replacePlan(request: Request, groupId: string) {
     Object.assign(group, replaceGroupPlan(hydrated, {
       planDays, startDate: body.startDate!, frequency, expectedRevision: body.expectedRevision!,
     }));
+  });
+}
+
+async function resetPlan(request: Request, groupId: string) {
+  const body = await request.json() as Partial<Credentials & PlanResetInput> | null;
+  if (!body || body.groupId !== groupId) return error("Nieprawidłowy link dostępu.", 401);
+  const { startDate, expectedRevision } = body;
+  if (!isPlanDate(startDate) || typeof expectedRevision !== "string") {
+    return error("Nieprawidłowa data rozpoczęcia lub wersja planu.");
+  }
+  return updateStoredGroup(groupId, async group => {
+    const member = await authenticate(group, body);
+    if (!member) return error("Nieprawidłowy link dostępu.", 401);
+    if (!member.isAdmin) return error("Tylko administrator może zresetować plan.", 403);
+    if ((group.planRevision ?? "") !== expectedRevision) {
+      return error("Plan został już zmieniony. Odśwież plan i spróbuj ponownie.", 409);
+    }
+    const { blobs } = await groupStore().list({ prefix: progressLogPrefix(groupId) });
+    const hydrated = applyProgressLog(group, blobs.map(blob => blob.key));
+    try {
+      Object.assign(group, resetGroupPlan(hydrated, { startDate, expectedRevision }));
+    } catch (caught) {
+      if (caught instanceof RangeError) return error("Nowy harmonogram wykracza poza zakres obsługiwanych dat.");
+      throw caught;
+    }
   });
 }
 
@@ -1088,6 +1111,8 @@ export default async (request: Request, context: Context) => {
     ) {
       return getGroup(route[1]);
     }
+    if (request.method === "POST" && route.length === 4 && route[0] === "groups" &&
+      route[2] === "plan" && route[3] === "reset") return resetPlan(request, route[1]);
     if (request.method === "POST" && route.length === 4 && route[0] === "groups" &&
       route[2] === "plan" && route[3] === "restore") return restorePlan(request, route[1]);
     if (
