@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Group, PlanDay } from "../types";
-import { PLAN_RESTORE_TTL, restoreGroupPlan, replaceGroupPlan, replacementSummary } from "./plan-replacement";
+import { PLAN_RESTORE_TTL, restoreGroupPlan, resetGroupPlan, replaceGroupPlan, replacementSummary } from "./plan-replacement";
 import { applyProgressLog, progressLogKey } from "./progress-log";
 import { readingChapters } from "./reading-parts";
 
@@ -155,4 +155,23 @@ describe("seven-day plan recovery", () => {
     const checked = applyProgressLog(restored, [...logs, progressLogKey("g", "a", index, true, time + 4, "d")]);
     expect(checked.progress.a[restored.planDays[0].segments[0].id]).toBe(new Date(time + 4).toISOString());
   });
+});
+
+it("resets a legacy dated plan and recovers the member's original reading preferences", () => {
+  const group = fixture();
+  group.frequency = { kind: "custom", days: [] };
+  const tempo = { version: 3, planRevision: "", changes: [{ days: [1, 3], effectiveFrom: group.startDate }] };
+  group.members[0].personalTempo = tempo;
+  group.members[0].readingStart = { skippedSegmentIds: ["s0"] };
+
+  const restarted = resetGroupPlan(group, { startDate: "2026-10-24", expectedRevision: "" }, "reset", time);
+  expect(restarted.planDays.map(day => day.date)).toEqual(["2026-10-24", "2026-10-25", "2026-10-26", "2026-10-27"]);
+  expect(restarted.members[0].personalTempo).toBeUndefined();
+  expect(restarted.members[0].readingStart).toBeUndefined();
+  const lateWrite = progressLogKey("g", "a", 0, true, time + 1, "a");
+  expect(applyProgressLog(restarted, [lateWrite]).progress.a).toEqual({});
+
+  const restored = restoreGroupPlan(restarted, "reset", "restored", time + 2);
+  expect(restored.members[0].personalTempo).toEqual({ ...tempo, planRevision: "restored" });
+  expect(restored.members[0].readingStart?.skippedSegmentIds).toEqual([restored.planDays[0].segments[0].id]);
 });

@@ -1,6 +1,7 @@
 import type { Frequency, Group, Member, PlanDay, PlanSegment } from "../types";
 import { planTemplate } from "./plan-template";
 import { readingChapters } from "./reading-parts";
+import { buildSchedule } from "./schedule";
 
 export type PlanReplacementInput = {
   planDays: PlanDay[];
@@ -9,10 +10,16 @@ export type PlanReplacementInput = {
   expectedRevision: string;
 };
 
+export type PlanResetInput = Pick<PlanReplacementInput, "startDate" | "expectedRevision">;
+
+export function isPlanDate(value: unknown): value is string {
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
+}
+
 export function replacementPlanError(planDays: PlanDay[]) {
   if (!planDays.length || planDays.length > 5000) return "Plan musi zawierać od 1 do 5000 dni czytania.";
-  if (planDays.some(day => !/^\d{4}-\d{2}-\d{2}$/.test(day.date) || Number.isNaN(Date.parse(day.date)) ||
-    new Date(day.date).toISOString().slice(0, 10) !== day.date)) return "Sprawdź daty w nowym planie.";
+  if (planDays.some(day => !isPlanDate(day.date))) return "Sprawdź daty w nowym planie.";
   if (planDays.some(day => day.title.length > 120 || !day.segments.length || day.segments.length > 20 ||
     day.segments.some(segment => !segment.label.trim() || segment.label.length > 180 || segment.section.length > 80))) {
     return "Każdy dzień może mieć 1–20 fragmentów. Maksymalna długość fragmentu to 180 znaków, tytułu dnia 120, a nagłówka kolumny 80.";
@@ -68,6 +75,7 @@ export function replacementSummary(group: Group, planDays: PlanDay[]) {
 
 export const PLAN_RESTORE_TTL = 7 * 24 * 60 * 60 * 1000;
 export type SavedPlan = Pick<Group, "planDays" | "startDate" | "frequency" | "progress" | "chapterProgress" | "chapterCompletedAt" | "planTemplate"> & {
+  personalTempos?: Record<string, Member["personalTempo"]>;
   readingStarts?: Record<string, Member["readingStart"]>;
   savedAt: string;
   expiresAt: string;
@@ -83,31 +91,54 @@ export function replaceGroupPlan<T extends Group>(group: T, input: PlanReplaceme
   if ((group.planRevision ?? "") !== input.expectedRevision) {
     throw new Error("Plan został już podmieniony. Odśwież plan i sprawdź podgląd ponownie.");
   }
+  return changeGroupPlan(group, input, revision, now, false);
+}
+
+export function resetGroupPlan<T extends Group>(group: T, input: PlanResetInput,
+  revision: string = crypto.randomUUID(), now = Date.now()): T & { previousPlan: SavedPlan } {
+  if ((group.planRevision ?? "") !== input.expectedRevision) {
+    throw new Error("Plan został już zmieniony. Odśwież plan i spróbuj ponownie.");
+  }
+  if (!isPlanDate(input.startDate)) throw new Error("Nieprawidłowa data rozpoczęcia.");
+  // Older CSV plans could have explicit dates and an empty custom cadence.
+  const cadence = group.frequency.kind === "custom" && !group.frequency.days.length
+    ? { kind: "daily" as const, days: [] } : group.frequency;
+  const schedule = buildSchedule(group.planDays.map(({ title, segments }) => ({ title, segments })), input.startDate, cadence);
+  if (schedule.some(day => !isPlanDate(day.date))) throw new RangeError("Nowy harmonogram wykracza poza zakres obsługiwanych dat.");
+  const planDays = group.planDays.map((day, index) => ({ ...day, date: schedule[index].date }));
+  return changeGroupPlan(group, { ...input, planDays, frequency: group.frequency }, revision, now, true);
+}
+
+function changeGroupPlan<T extends Group>(group: T, input: PlanReplacementInput, revision: string, now: number,
+  reset: boolean): T & { previousPlan: SavedPlan } {
   const savedAt = new Date(now).toISOString();
   const expiresAt = new Date(now + PLAN_RESTORE_TTL).toISOString();
   const previousPlan: SavedPlan = structuredClone({ planDays: group.planDays, startDate: group.startDate,
     frequency: group.frequency, progress: group.progress, chapterProgress: group.chapterProgress, chapterCompletedAt: group.chapterCompletedAt, planTemplate: group.planTemplate, readingStarts: Object.fromEntries(group.members.map(member => [member.id, member.readingStart])), savedAt, expiresAt });
-  const matches = matchPlanSegments(group, input.planDays);
+  if (reset) previousPlan.personalTempos = structuredClone(Object.fromEntries(
+    group.members.map(member => [member.id, member.personalTempo]),
+  ));
+  const matches = reset ? [] : matchPlanSegments(group, input.planDays);
   const progressSegmentIds = [...(group.progressSegmentIds ?? group.planDays.flatMap(day => day.segments.map(segment => segment.id)))];
   let index = 0;
   const planDays = input.planDays.map((day, dayIndex) => ({
     ...day, id: `plan-${revision}-day-${dayIndex + 1}`, index: dayIndex,
     segments: day.segments.map(segment => {
-      const match = matches[index++];
-      const id = match.previous?.id ?? `plan-${revision}-segment-${index}`;
-      if (!match.previous) progressSegmentIds.push(id);
+      const previous = matches[index++]?.previous;
+      const id = previous?.id ?? `plan-${revision}-segment-${index}`;
+      if (!previous) progressSegmentIds.push(id);
       // Reusing an ID also reuses immutable progress logs with the old indices.
-      const referenceVersion = match.previous ? match.previous.referenceVersion : segment.referenceVersion;
-      const changesIndices = match.previous && readingChapters({ ...segment, referenceVersion }).length !== readingChapters(match.previous).length;
-      return { ...segment, id, referenceVersion, label: changesIndices ? match.previous!.label : segment.label };
+      const referenceVersion = previous ? previous.referenceVersion : segment.referenceVersion;
+      const changesIndices = previous && readingChapters({ ...segment, referenceVersion }).length !== readingChapters(previous).length;
+      return { ...segment, id, referenceVersion, label: changesIndices ? previous.label : segment.label };
     }),
   }));
   const activeIds = new Set(planDays.flatMap(day => day.segments.map(segment => segment.id)));
   return {
-    ...group, members: group.members.map(member => ({ ...member, personalTempo: undefined, readingStart: member.readingStart ? {
+    ...group, members: group.members.map(member => ({ ...member, personalTempo: undefined, readingStart: !reset && member.readingStart ? {
       ...member.readingStart, skippedSegmentIds: member.readingStart.skippedSegmentIds.filter(id => activeIds.has(id)),
     } : undefined })), previousPlan, planRestore: { savedAt, expiresAt }, planDays, startDate: input.startDate, frequency: input.frequency,
-    planTemplate: planTemplate(input.planDays),
+    planTemplate: reset ? group.planTemplate : planTemplate(input.planDays),
     planRevision: revision, planVersion: (group.planVersion ?? 0) + 1, progressSegmentIds,
     chapterProgress: Object.fromEntries(group.members.map(member => [member.id,
       Object.fromEntries(Object.entries(group.chapterProgress?.[member.id] ?? {}).filter(([id]) => activeIds.has(id))),
@@ -143,9 +174,20 @@ export function restoreGroupPlan<T extends RestorableGroup>(group: T, expectedRe
     }),
   }));
   return {
-    ...group, members: group.members.map(member => ({ ...member, personalTempo: undefined, readingStart: saved.readingStarts?.[member.id] ? {
-      ...saved.readingStarts[member.id], skippedSegmentIds: saved.readingStarts[member.id]!.skippedSegmentIds.flatMap(id => restoredIds.has(id) ? [restoredIds.get(id)!] : []),
-    } : undefined })), planDays, startDate: saved.startDate, frequency: structuredClone(saved.frequency),
+    ...group,
+    members: group.members.map(member => {
+      const tempo = saved.personalTempos?.[member.id];
+      const start = saved.readingStarts?.[member.id];
+      return {
+        ...member,
+        personalTempo: tempo ? { ...tempo, planRevision: revision } : undefined,
+        readingStart: start ? {
+          ...start,
+          skippedSegmentIds: start.skippedSegmentIds.flatMap(id => restoredIds.has(id) ? [restoredIds.get(id)!] : []),
+        } : undefined,
+      };
+    }),
+    planDays, startDate: saved.startDate, frequency: structuredClone(saved.frequency),
     planTemplate: saved.planTemplate ?? "unknown",
     planRevision: revision, planVersion: (group.planVersion ?? 0) + 1, progressSegmentIds,
     previousPlan: undefined, planRestore: undefined,

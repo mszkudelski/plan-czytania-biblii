@@ -215,3 +215,42 @@ it("assigns the new reference format on creation and persists mixed chapters and
   expect(group.chapterProgress?.[session.credentials.memberId].s0).toEqual([0, 1, 2, 4]);
   expect(group.progress[session.credentials.memberId].s0).toBeUndefined();
 });
+
+it("restarts the current plan for all members and restores full and partial progress", async () => {
+  const created = await call("/groups", { name: "Unit reset", ownerName: "Adam", startDate: "2026-10-19",
+    frequency: { kind: "weekdays", days: [] }, planDays: days(["Rdz 1", "Mt 1-3"]) });
+  const owner = await created.json() as { group: Group; credentials: Credentials };
+  const base = `/groups/${owner.group.id}`;
+  const joined = await (await call(base + "/join", { name: "Anna", inviteToken: owner.credentials.inviteToken })).json() as { credentials: Credentials };
+  const write = (credentials: Credentials, segmentId: string, indices?: number[]) =>
+    call(base + "/progress", { ...credentials, segmentId, completed: true, indices });
+  expect((await write(owner.credentials, "s0")).status).toBe(200);
+  expect((await write(joined.credentials, "s1", [1])).status).toBe(200);
+  const input = { ...owner.credentials, startDate: "2026-10-24", expectedRevision: "" };
+  const reset = (data: unknown) => call(base + "/plan/reset", data);
+  expect((await reset({ ...input, token: "wrong" })).status).toBe(401);
+  expect((await reset({ ...input, ...joined.credentials })).status).toBe(403);
+  expect((await reset({ ...input, startDate: "2026-02-30" })).status).toBe(400);
+  expect((await reset({ ...input, startDate: "9999-12-31" })).status).toBe(400);
+  const results = await Promise.all([reset(input), reset(input)]);
+  expect(results.map(response => response.status).sort()).toEqual([200, 409]);
+  const fresh = await (await call(base)).json() as Group;
+  expect(fresh.startDate).toBe(input.startDate);
+  expect(fresh.frequency).toEqual(owner.group.frequency);
+  expect(fresh.planDays.map(day => day.date)).toEqual(["2026-10-26", "2026-10-27"]);
+  expect(fresh.planDays.map(day => day.segments[0].label)).toEqual(["Rdz 1", "Mt 1-3"]);
+  expect(fresh.planVersion).toBe(1);
+  expect(fresh.analyticsPlanId).toBe(owner.group.analyticsPlanId);
+  expect(fresh.members.map(member => member.id)).toEqual([owner.credentials.memberId, joined.credentials.memberId]);
+  for (const progress of [fresh.progress, fresh.chapterProgress, fresh.chapterCompletedAt]) {
+    expect(progress).toEqual({ [owner.credentials.memberId]: {}, [joined.credentials.memberId]: {} });
+  }
+  expect((await write(owner.credentials, "s0")).status).toBe(400);
+  const response = await call(base + "/plan/restore", { ...owner.credentials, expectedRevision: fresh.planRevision });
+  expect(response.status).toBe(200);
+  const restored = await response.json() as Group;
+  expect(restored.startDate).toBe(owner.group.startDate);
+  const [whole, partial] = restored.planDays.map(day => day.segments[0].id);
+  expect(restored.progress[owner.credentials.memberId][whole]).toBeDefined();
+  expect(restored.chapterProgress?.[joined.credentials.memberId][partial]).toEqual([1]);
+});
