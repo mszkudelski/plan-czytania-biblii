@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures.mjs';
 import { readFile } from 'node:fs/promises';
 import { parsePlanCsv } from '../src/lib/csv.ts';
-import { createPlan, saveProgress, readGroup, expectSaved, openPlan, tab, reading, TODAY } from './helpers.mjs';
+import { createPlan, saveProgress, readGroup, expectSaved, openPlan, tab, reading, TODAY, openSettings } from './helpers.mjs';
 
 const path = session => `/api/groups/${session.group.id}/plan`;
 function input(session, labels, expectedRevision = '') {
@@ -60,7 +60,7 @@ test('administrator previews lost marks, imports CSV, retains progress after rel
   await saveProgress(request, owner, 's0');
   await saveProgress(request, owner, 's2');
   await openPlan(page, owner);
-  await tab(page, 'Ustawienia').click();
+  await openSettings(page, 'Plan grupy');
   await page.getByRole('button', { name: 'Podmień plan', exact: true }).click();
   await page.getByLabel('Nowy plan CSV').setInputFiles({ name: 'nowy.csv', mimeType: 'text/csv',
     buffer: Buffer.from('tytuł,czytanie\nPierwszy,Rdz 1\nDrugi,J 1\nTrzeci,Mt 1\n'),
@@ -101,7 +101,7 @@ test('administrator previews lost marks, imports CSV, retains progress after rel
   await expect(reading(page, 'J 1')).toBeVisible();
   await tab(page, 'Plan').click();
   await expect(page.locator('.simple-content')).toContainText('Rdz 1');
-  await tab(page, 'Ustawienia').click();
+  await openSettings(page, 'Informacje o planie');
   const downloaded = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Pobierz plan CSV', exact: true }).click();
   const file = await downloaded;
@@ -120,8 +120,11 @@ test('a participant cannot see the replacement action', async ({ page, request }
   expect(joined.status()).toBe(201);
   await openPlan(page, await joined.json());
   await tab(page, 'Ustawienia').click();
+  await expect(page.getByRole('heading', { name: 'Zarządzanie grupą' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Plan grupy', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Podmień plan', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Zresetuj plan', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Informacje o planie', exact: true }).click();
   const downloaded = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Pobierz plan CSV', exact: true }).click();
   const file = await downloaded;
@@ -152,7 +155,7 @@ test('administrator restores the previous plan and group progress through confir
   expect((await request.post(restorePath, { data: { ...data, ...member.credentials } })).status()).toBe(403);
   expect((await request.post(restorePath, { data: { ...data, expectedRevision: '' } })).status()).toBe(409);
   await openPlan(page, owner);
-  await tab(page, 'Ustawienia').click();
+  await openSettings(page, 'Plan grupy');
   const card = page.locator('.plan-restore');
   await expect(card).toContainText('przez 7 dni od zmiany planu');
   await card.getByRole('button', { name: 'Przywróć poprzedni plan', exact: true }).click();
@@ -198,7 +201,7 @@ test('administrator confirms a new start and clears reading marks for the whole 
   await saveProgress(request, owner, 's0');
   await saveProgress(request, member, 's1');
   await openPlan(page, owner);
-  await tab(page, 'Ustawienia').click();
+  await openSettings(page, 'Plan grupy');
   const action = page.getByRole('button', { name: 'Zresetuj plan', exact: true });
   const form = page.getByRole('form', { name: 'Reset planu grupy' });
   await action.click();
@@ -220,6 +223,6 @@ test('administrator confirms a new start and clears reading marks for the whole 
   expect(fresh.planDays.flatMap(day => day.segments.map(segment => segment.label)))
     .toEqual(owner.group.planDays.flatMap(day => day.segments.map(segment => segment.label)));
   await page.reload();
-  await tab(page, 'Ustawienia').click();
+  await openSettings(page, 'Plan grupy');
   await expect(page.getByRole('button', { name: 'Przywróć poprzedni plan' })).toBeVisible();
 });

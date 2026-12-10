@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.mjs';
-import { inputPlan, openPlan, reading, tab, expectSaved, browseReading } from './helpers.mjs';
+import { inputPlan, openPlan, reading, tab, expectSaved, browseReading, openSettings } from './helpers.mjs';
 
 // Review images contain only isolated E2E profiles. Access codes and QR are
 // never generated or captured in this visual inventory.
@@ -48,6 +48,9 @@ test('visual inventory of reading, recovery, group administration and settings o
   await capture(page, 'plan');
   await tab(page, 'Grupa').click(); await expect(page.locator('.member-row')).toHaveCount(2);
   await capture(page, 'grupa');
+  await expect(page.getByRole('button', { name: /Zarządzaj profilem/ })).toHaveCount(0);
+  await openSettings(page, 'Osoby i uprawnienia');
+  await capture(page, 'ustawienia-osoby-i-uprawnienia');
   await page.getByRole('button', { name: 'Zarządzaj profilem Anna E2E', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Anna E2E', exact: true });
   await expect(dialog).toBeVisible(); await capture(page, 'zarzadzanie-profilem');
@@ -56,9 +59,12 @@ test('visual inventory of reading, recovery, group administration and settings o
   await capture(page, 'potwierdzenie-roli');
   await dialog.getByRole('button', { name: 'Zamknij zarządzanie profilem' }).click();
   await tab(page, 'Ustawienia').click();
-  await expect(page.getByRole('heading', { name: 'O której przypomnieć Ci o czytaniu?' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Zarządzanie grupą' })).toBeVisible();
   await capture(page, 'ustawienia');
-  await page.getByRole('button', { name: 'Wyloguj', exact: true }).click();
+  await page.getByRole('button', { name: 'Przypomnienia', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'O której przypomnieć Ci o czytaniu?' })).toBeVisible();
+  await capture(page, 'ustawienia-przypomnienia');
+  await openSettings(page, 'Dostęp i urządzenia', 'Wyloguj z tego planu');
   await expect(page.locator('.logout-confirm')).toBeVisible();
   await page.locator('.logout-confirm').scrollIntoViewIfNeeded();
   await test.info().attach('develop-review-wylogowanie', { body: await page.locator('.logout-confirm').screenshot(), contentType: 'image/png' });

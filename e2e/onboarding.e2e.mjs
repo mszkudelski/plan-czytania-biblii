@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures.mjs';
 import { createECDH, randomBytes } from 'node:crypto';
-import { inputPlan, NOW, TODAY, openPlan, reading, tab, expectSaved, saveProgress, expectFloatingPopup } from './helpers.mjs';
+import { inputPlan, NOW, TODAY, openPlan, reading, tab, expectSaved, saveProgress, expectFloatingPopup, openSettings } from './helpers.mjs';
 test.use({ screenshot: 'off', channel: 'chromium', timezoneId: 'Europe/Warsaw' });
 const recovery = page => page.getByRole('complementary', { name: 'Propozycja nadrabiania', exact: true });
 const reminder = page => page.getByRole('complementary', { name: 'Propozycja przypomnienia', exact: true });
@@ -110,7 +110,7 @@ test('manual installation is available before reading and opens from settings af
   await finishReading(page, request, session);
   await expect(install(page)).toBeVisible();
   await install(page).getByRole('button', { name: 'Nie teraz', exact: true }).click();
-  await tab(page, 'Ustawienia').click();
+  await openSettings(page, 'Aplikacja');
   await page.getByRole('button', { name: 'Dodaj aplikację do ekranu głównego', exact: true }).click();
   await expect(page.locator('.install-instructions')).toBeVisible();
 
@@ -213,7 +213,7 @@ test('enabling from onboarding saves 8:00 and explains that the hour can be chan
     await page.clock.runFor(5100);
     await expect(confirmation).toBeHidden();
     await page.reload(); await expect(reminder(page)).toBeHidden();
-    await tab(page, 'Ustawienia').click();
+    await openSettings(page, 'Przypomnienia');
     const panel = page.getByRole('region', { name: 'Powiadomienia o czytaniu' });
     await panel.getByText('Zmień godzinę', { exact: true }).click();
     await expect(panel.getByLabel('Godzina przypomnienia')).toBeVisible();

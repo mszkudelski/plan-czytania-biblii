@@ -113,7 +113,7 @@ z wyprzedzeniem** udostępnia checkboxy; zaznaczasz faktycznie wykonane fragment
 
 ## Przypomnienia o czytaniu
 
-W **Ustawienia → Powiadomienia o czytaniu** widzisz tylko aktualny krok.
+W **Ustawienia → Przypomnienia** widzisz tylko aktualny krok.
 Na iPhonie i iPadzie przed instalacją zobaczysz prośbę o dodanie aplikacji do
 ekranu głównego i rozwijaną instrukcję. Godzina i zgoda pojawią się dopiero
 po otwarciu aplikacji z ikony. Przy zablokowanej zgodzie widzisz tylko pomoc
@@ -190,7 +190,7 @@ wybranej częstotliwości.
 
 ## Podmiana planu
 
-Administrator może wybrać **Ustawienia → Plan → Podmień plan**, wgrać nowy CSV
+Administrator może wybrać **Ustawienia → Plan grupy → Podmień plan**, wgrać nowy CSV
 lub wybrać plan podstawowy, a następnie sprawdzić podgląd dla wszystkich osób.
 Podmiana obejmuje całą grupę; członkowie, role i dostęp pozostają zachowane.
 
@@ -235,8 +235,8 @@ tworzy nowy profil (`memberId`) z własnym postępem, nawet przy takim samym
 imieniu jak istniejąca osoba lub administrator. Nie przywraca wcześniejszego
 profilu ani jego uprawnień. Istniejące profile, tokeny i postęp pozostają ważne.
 
-Po utracie dostępu poproś administratora swojej grupy o pomoc. W **Grupa →
-Zarządzaj** przy Twoim profilu wybiera **Przywróć dostęp → Utwórz link dostępu**.
+Po utracie dostępu poproś administratora swojej grupy o pomoc. W **Ustawienia →
+Osoby i uprawnienia** otwiera **Zarządzaj** przy Twoim profilu i wybiera **Utwórz link dostępu**.
 Przekazuje Ci link lub QR ważny przez 10 minut. Link otwiera ekran potwierdzenia;
 po wybraniu **Przywróć mój dostęp** wracasz do tego samego profilu, roli i postępu.
 Możesz też wkleić link lub krótki kod na stronie startowej w **Odzyskaj dostęp
@@ -245,8 +245,8 @@ zapisywać żadnego kodu ani podawać e-maila. Kod jest jednorazowy, a serwer
 przechowuje tylko jego hash. Nie działa po usunięciu osoby lub odebraniu
 uprawnień administratorowi, który go wystawił. Dostęp innych urządzeń zostaje.
 
-Administrator może nadać tę rolę zaufanej osobie w **Grupa → Zarządzaj → Nadaj
-rolę administratora**. Zmiana wymaga potwierdzenia i nie zmienia profilu ani
+Administrator może nadać tę rolę zaufanej osobie w **Ustawienia → Osoby i uprawnienia →
+Zarządzaj → Nadaj rolę administratora**. Zmiana wymaga potwierdzenia i nie zmienia profilu ani
 postępu. Drugi administrator może przywrócić dostęp również twórcy grupy.
 Nie można odebrać roli ostatniemu administratorowi; administratora można usunąć
 dopiero po odebraniu mu roli. Administratorzy mogą zapraszać osoby, zarządzać
@@ -277,7 +277,7 @@ możliwości odzyskanie profilu nie jest możliwe.
 Gdy masz dostęp na pierwszym urządzeniu:
 
 1. Otwórz działający plan na pierwszym urządzeniu.
-2. Przejdź do **Ustawienia → Połącz inne urządzenie**.
+2. Przejdź do **Ustawienia → Dostęp i urządzenia → Otwórz ten plan na innym urządzeniu**.
 3. Utwórz jednorazowy kod ważny przez 10 minut.
 4. Na drugim urządzeniu wybierz **Mam już plan na innym urządzeniu → połącz
    urządzenie** i zeskanuj kod QR lub wpisz kod połączenia.
@@ -324,7 +324,7 @@ przechowywane między wdrożeniami w store `plan-czytania-biblii-groups`.
 
 ## Synchronizacja planów między urządzeniami
 
-W **Ustawienia → Moje plany → Synchronizacja planów** pokaż kod na urządzeniu
+W **Ustawienia → Dostęp i urządzenia → Synchronizuj wszystkie moje plany** pokaż kod na urządzeniu
 z zapisanymi planami. Na drugim urządzeniu otwórz ten sam ekran i wybierz **Mam
 kod z innego urządzenia**. Kod i QR są ważne przez 10 minut i służą do jednego
 połączenia. Na urządzeniu bez planu synchronizacja jest również dostępna na
