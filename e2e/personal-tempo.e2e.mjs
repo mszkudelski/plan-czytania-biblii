@@ -19,6 +19,9 @@ for (const width of [1280, 390, 320]) {
     await page.reload(); await tab(page, 'Ustawienia').click();
     await page.getByRole('button', { name: /Moje dni czytania/ }).click();
     const tempoCard = page.getByRole('region', { name: 'Moje dni czytania' });
+    const weekdays = tempoCard.getByRole('group', { name: 'Wybierz dni czytania' }).locator('.simple-days button');
+    await expect(weekdays.first()).toHaveAccessibleName('Poniedziałek');
+    await expect(weekdays.last()).toHaveAccessibleName('Niedziela');
     const layout = await tempoCard.evaluate(card => {
       const box = card.getBoundingClientRect();
       const presets = [...card.querySelectorAll('.simple-segmented button')].map(b => b.getBoundingClientRect());

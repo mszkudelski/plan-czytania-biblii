@@ -235,8 +235,8 @@ tworzy nowy profil (`memberId`) z własnym postępem, nawet przy takim samym
 imieniu jak istniejąca osoba lub administrator. Nie przywraca wcześniejszego
 profilu ani jego uprawnień. Istniejące profile, tokeny i postęp pozostają ważne.
 
-Po utracie dostępu poproś administratora swojej grupy o pomoc. W **Grupa →
-Zarządzaj** przy Twoim profilu wybiera **Przywróć dostęp → Utwórz link dostępu**.
+Po utracie dostępu poproś administratora swojej grupy o pomoc. W **Ustawienia →
+Osoby i uprawnienia** otwiera **Zarządzaj** przy Twoim profilu i wybiera **Utwórz link dostępu**.
 Przekazuje Ci link lub QR ważny przez 10 minut. Link otwiera ekran potwierdzenia;
 po wybraniu **Przywróć mój dostęp** wracasz do tego samego profilu, roli i postępu.
 Możesz też wkleić link lub krótki kod na stronie startowej w **Odzyskaj dostęp
@@ -245,8 +245,8 @@ zapisywać żadnego kodu ani podawać e-maila. Kod jest jednorazowy, a serwer
 przechowuje tylko jego hash. Nie działa po usunięciu osoby lub odebraniu
 uprawnień administratorowi, który go wystawił. Dostęp innych urządzeń zostaje.
 
-Administrator może nadać tę rolę zaufanej osobie w **Grupa → Zarządzaj → Nadaj
-rolę administratora**. Zmiana wymaga potwierdzenia i nie zmienia profilu ani
+Administrator może nadać tę rolę zaufanej osobie w **Ustawienia → Osoby i uprawnienia →
+Zarządzaj → Nadaj rolę administratora**. Zmiana wymaga potwierdzenia i nie zmienia profilu ani
 postępu. Drugi administrator może przywrócić dostęp również twórcy grupy.
 Nie można odebrać roli ostatniemu administratorowi; administratora można usunąć
 dopiero po odebraniu mu roli. Administratorzy mogą zapraszać osoby, zarządzać

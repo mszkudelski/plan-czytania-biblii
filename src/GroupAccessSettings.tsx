@@ -12,7 +12,7 @@ export default function GroupAccessSettings({
         o jednorazowy link. Przywróci Twój profil i postęp.
       </p> : <p>
         Jesteś jedynym administratorem. Zaproś zaufaną osobę i nadaj jej rolę administratora:
-        Grupa → Zarządzaj → Nadaj rolę administratora. Wtedy pomoże Ci odzyskać dostęp.
+        Ustawienia → Osoby i uprawnienia → Zarządzaj → Nadaj rolę administratora. Wtedy pomoże Ci odzyskać dostęp.
       </p>}
     </section>
   );

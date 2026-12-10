@@ -144,7 +144,10 @@ for (const width of [1280, 390]) {
     await saveProgress(request, member, 's0');
     await page.goto('/');
     await tab(page, 'Grupa').click();
-    const row = page.locator('.member-row').filter({ hasText: 'Anna E2E' }).filter({ hasText: '16,5% planu' });
+    await expect(page.locator('.member-row').filter({ hasText: 'Anna E2E' }).filter({ hasText: '16,5% planu' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Zarządzaj profilem/ })).toHaveCount(0);
+    await openSettings(page, 'Osoby i uprawnienia');
+    const row = page.locator('.settings-member').filter({ hasText: 'Anna E2E' }).filter({ hasText: '16,5% planu' });
     await row.getByRole('button', { name: 'Zarządzaj profilem Anna E2E', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Anna E2E', exact: true });
     await expect(dialog).toContainText('Uczestnik · 16,5% planu');
@@ -188,7 +191,7 @@ for (const width of [1280, 390]) {
     const owner = await createPlan(page.request, 'admin-role-ui-' + width);
     const second = await join(request, owner);
     await page.goto('/');
-    await tab(page, 'Grupa').click();
+    await openSettings(page, 'Osoby i uprawnienia');
     await page.getByRole('button', { name: 'Zarządzaj profilem Anna E2E', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Anna E2E', exact: true });
     await dialog.getByRole('button', { name: 'Nadaj rolę administratora', exact: true }).click();
@@ -217,6 +220,7 @@ for (const width of [1280, 390]) {
     expect((await browserCredentials(page)).memberId).toBe(owner.credentials.memberId);
     await tab(page, 'Grupa').click();
     await expect(page.getByRole('button', { name: 'Zaproś', exact: true })).toBeVisible();
+    await openSettings(page, 'Osoby i uprawnienia');
     await page.getByRole('button', { name: 'Zarządzaj profilem Anna E2E', exact: true }).click();
     await dialog.getByRole('button', { name: 'Odbierz rolę administratora', exact: true }).click();
     await dialog.getByRole('button', { name: 'Potwierdź odebranie roli', exact: true }).click();

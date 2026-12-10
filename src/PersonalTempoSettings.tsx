@@ -56,7 +56,7 @@ export default function PersonalTempoSettings({ group, member, credentials, onSa
       {effective && effective > today && Boolean(tempo?.changes.length || today > (group.planDays[0]?.date ?? group.startDate) || member.readingStart?.skippedSegmentIds.length || member.readingStart?.autoRecoveryAt) && <p>Od {formatPolishDate(effective, "shortYear")}</p>}
       <fieldset disabled={busy} aria-label="Wybierz dni czytania">
         <div className="simple-segmented">{[[6], [1, 3, 5], [1, 2, 3, 4, 5], [0, 1, 2, 3, 4, 5, 6]].map(preset => <button type="button" key={preset.length} onClick={() => setDays(preset)}>{preset.length} {preset.length === 1 ? "dzień" : "dni"}</button>)}</div>
-        <div className="simple-days">{labels.map((label, day) => <button type="button" key={day} aria-label={fullLabels[day]} aria-pressed={days.includes(day)} className={days.includes(day) ? "active" : ""} onClick={() => setDays(current => current.includes(day) ? current.filter(d => d !== day) : [...current, day])}>{label}</button>)}</div>
+        <div className="simple-days">{weekdayOrder.map(day => <button type="button" key={day} aria-label={fullLabels[day]} aria-pressed={days.includes(day)} className={days.includes(day) ? "active" : ""} onClick={() => setDays(current => current.includes(day) ? current.filter(d => d !== day) : [...current, day])}>{labels[day]}</button>)}</div>
       </fieldset>
       {!days.length && <p role="alert">Wybierz co najmniej jeden dzień.</p>}
       <details><summary>Podgląd czytań</summary><ol className="tempo-preview">{preview.map(day => <li key={day.id}><b>{formatPolishDate(day.date, "shortYear")}</b>: {day.segments.map(s => s.label).join(" · ")}</li>)}</ol></details>

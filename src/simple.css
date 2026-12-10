@@ -1197,8 +1197,8 @@ button {
 
 .remove-member-button {
   display: grid;
-  width: 30px;
-  height: 30px;
+  width: 44px;
+  height: 44px;
   cursor: pointer;
   place-items: center;
   color: var(--danger);
@@ -1746,8 +1746,21 @@ button {
 .group-access-help p { margin: 8px 0 0; font-size: 0.85rem; line-height: 1.55; }
 .member-row > div { min-width: 0; }
 .member-row strong { overflow-wrap: anywhere; }
-.member-row div > .admin-badge { color: var(--green); font-weight: 600; }
-.manage-member-button { padding: 7px 9px; font-size: 0.72rem; }
+.settings-members { margin: 0; padding: 0; list-style: none; }
+.settings-member {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  min-height: 64px;
+  padding: 10px 12px;
+}
+.settings-member + .settings-member { border-top: 1px solid var(--border); }
+.settings-member-profile { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.settings-member-profile > strong { font-size: .94rem; }
+.settings-member-profile > span, .settings-member-profile small { color: var(--muted); font-size: .8rem; }
+.settings-member-actions { display: flex; align-items: center; gap: 6px; }
+.manage-member-button { min-height: 44px; padding: 7px 9px; font-size: .8rem; }
 .member-access-modal { width: min(100%, 520px); max-height: calc(100dvh - 40px); overflow-y: auto; }
 .member-access-modal h2 { margin: 0 32px 6px 0; overflow-wrap: anywhere; }
 .member-access-meta { margin: 0 0 20px; color: var(--muted); font-size: 0.85rem; }
@@ -1763,8 +1776,7 @@ button {
 .member-access-result .qr-code { max-width: 100%; }
 .role-confirm { display: grid; gap: 14px; }
 @media (max-width: 600px) {
-  .member-row { grid-template-columns: 20px 32px minmax(0, 1fr); gap: 10px; padding: 14px; }
-  .member-actions { grid-column: 3; flex-wrap: wrap; justify-content: flex-start; gap: 8px; }
+  .member-row { grid-template-columns: 20px 32px minmax(0, 1fr) auto; gap: 10px; padding: 14px; }
   .member-access-modal { padding: 24px 20px; }
 }
 

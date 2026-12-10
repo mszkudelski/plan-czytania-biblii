@@ -66,7 +66,7 @@ test(`creating a ${source} plan explains group recovery without personal-code op
   expect(group.members).toHaveLength(1);
   expect(group.members[0].isAdmin).toBe(true);
   test.info().annotations.push({ type: 'test-plan', description: group.id });
-  await tab(page, 'Grupa').click();
+  await openSettings(page, 'Osoby i uprawnienia');
   await expect(page.locator('.group-access-help')).toContainText('Jesteś jedynym administratorem');
   await openSettings(page, 'Dostęp i urządzenia', 'Jak odzyskać dostęp?');
   await expect(page.getByRole('region', { name: 'Odzyskiwanie dostępu', exact: true })).toContainText('Nadaj rolę administratora');

@@ -2014,9 +2014,10 @@ export function Dashboard({
     };
   }, []);
   const [busyMember, setBusyMember] = useState("");
+  const showingMembers = tab === "group" || (tab === "settings" && settingsPage === "members");
 
   useEffect(() => {
-    if (tab !== "group") return;
+    if (!showingMembers) return;
     let cancelled = false;
     const requestRevision = progressQueue.revision;
     getGroup(credentials.groupId)
@@ -2033,7 +2034,7 @@ export function Dashboard({
       })
       .catch(() => undefined);
     return () => { cancelled = true; };
-  }, [credentials.groupId, credentials.memberId, progressQueue, setGroup, tab]);
+  }, [credentials.groupId, credentials.memberId, progressQueue, setGroup, showingMembers]);
 
   const member = visibleGroup.members.find((item) => item.id === credentials.memberId);
   if (!member) return null;
@@ -2140,13 +2141,9 @@ export function Dashboard({
         )}
         {tab === "group" && (
           <GroupView
-            credentials={credentials}
             group={visibleGroup}
             member={member}
             onInvite={() => setInviteOpen(true)}
-            onRemove={remove}
-            onRoleChange={changeRole}
-            busyMember={busyMember}
           />
         )}
         {tab === "settings" && (
@@ -2158,10 +2155,9 @@ export function Dashboard({
             planPicker={planPicker}
             page={settingsPage}
             onNavigate={setSettingsPage}
-            onOpenGroup={() => {
-              setTab("group");
-              window.scrollTo({ top: 0, behavior: "instant" });
-            }}
+            onRemove={remove}
+            onRoleChange={changeRole}
+            busyMember={busyMember}
             onProfileSync={onProfileSync}
             theme={theme}
             onThemeChange={onThemeChange}
@@ -2814,25 +2810,11 @@ function PlanView({
   );
 }
 
-function GroupView({
-  credentials,
-  group,
-  member,
-  onInvite,
-  onRemove,
-  onRoleChange,
-  busyMember,
-}: {
-  credentials: Credentials;
+function GroupView({ group, member, onInvite }: {
   group: Group;
   member: Member;
   onInvite: () => void;
-  onRemove: (member: Member) => void;
-  onRoleChange: (memberId: string, isAdmin: boolean) => Promise<void>;
-  busyMember: string;
 }) {
-  const [managedId, setManagedId] = useState<string | null>(null);
-  const managedPerson = group.members.find((person) => person.id === managedId);
   const ranking = group.members
     .map((person) => ({
       ...person,
@@ -2859,8 +2841,7 @@ function GroupView({
           ) : undefined
         }
       />
-      <GroupAccessHint key={`${group.id}:${member.id}`} group={group} member={member} />
-      <section className="simple-list">
+      <section className="simple-list" aria-label="Postęp grupy">
         {ranking.map((person, index) => (
           <div className="member-row" key={person.id}>
             <span className="rank-number">{index + 1}</span>
@@ -2872,7 +2853,6 @@ function GroupView({
                 {person.name}
                 {person.id === member.id && <small> Ty</small>}
               </strong>
-              {person.isAdmin && <span className="admin-badge">Administrator</span>}
               <span>
                 {formatProgressPercent(person.metrics.progressPercent)}% planu
               </span>
@@ -2887,25 +2867,50 @@ function GroupView({
                 {person.metrics.paceDays > 0 ? "+" : ""}
                 {person.metrics.paceDays} d.
               </b>
-              {member.isAdmin && person.id !== member.id && <button
-                className="small-button manage-member-button"
-                aria-label={`Zarządzaj profilem ${person.name}`}
-                onClick={() => setManagedId(person.id)}>Zarządzaj</button>}
-              {member.isAdmin && !person.isAdmin && person.id !== member.id && (
-                <button
-                  className="remove-member-button"
-                  disabled={busyMember === person.id}
-                  onClick={() => onRemove(person)}
-                  aria-label={`Usuń ${person.name}`}
-                >
-                  <Icon name="trash" size={16} />
-                </button>
-              )}
             </div>
           </div>
         ))}
       </section>
-      {member.isAdmin && managedPerson && <MemberAccessModal
+    </>
+  );
+}
+
+function GroupMembersSettings({ credentials, group, member, onRemove, onRoleChange, busyMember }: {
+  credentials: Credentials;
+  group: Group;
+  member: Member;
+  onRemove: (person: Member) => void;
+  onRoleChange: (memberId: string, isAdmin: boolean) => Promise<void>;
+  busyMember: string;
+}) {
+  const [managedId, setManagedId] = useState<string | null>(null);
+  const managedPerson = group.members.find(person => person.id === managedId);
+  const memberNames = group.members.map(person => normalizePersonName(person.name));
+
+  return (
+    <>
+      <GroupAccessHint key={`${group.id}:${member.id}`} group={group} member={member} />
+      <ul className="settings-card settings-members" aria-label="Osoby w grupie">
+        {group.members.map((person, index) => <li className="settings-member" key={person.id}>
+          <span className="simple-avatar" style={{ background: person.color }}>{initials(person.name)}</span>
+          <div className="settings-member-profile">
+            <strong>{person.name}{person.id === member.id && <small> · Ty</small>}</strong>
+            <span>{person.isAdmin ? "Administrator" : "Uczestnik"}
+              {memberNames.some((name, other) => other !== index && name === memberNames[index]) &&
+                ` · ${formatProgressPercent(getMemberMetrics(group, person.id).progressPercent)}% planu`}
+            </span>
+          </div>
+          {person.id !== member.id && <div className="settings-member-actions">
+            <button type="button" className="small-button manage-member-button"
+              aria-label={`Zarządzaj profilem ${person.name}`} onClick={() => setManagedId(person.id)}>Zarządzaj</button>
+            {!person.isAdmin && <button type="button" className="remove-member-button" disabled={Boolean(busyMember)}
+              onClick={() => onRemove(person)} aria-label={`Usuń ${person.name}`}>
+              <Icon name="trash" size={16} />
+            </button>}
+          </div>}
+        </li>)}
+      </ul>
+      {managedPerson && <MemberAccessModal
         key={managedPerson.id}
         credentials={credentials}
         person={managedPerson}
@@ -2919,7 +2924,7 @@ function GroupView({
   );
 }
 
-type SettingsPage = "overview" | "plan" | "days" | "reminders" | "access" | "transfer" | "recovery" | "logout" | "app" | "groupPlan";
+type SettingsPage = "overview" | "plan" | "days" | "reminders" | "access" | "transfer" | "recovery" | "logout" | "app" | "members" | "groupPlan";
 
 const settingsTitles: Record<Exclude<SettingsPage, "overview">, string> = {
   plan: "Informacje o planie",
@@ -2930,6 +2935,7 @@ const settingsTitles: Record<Exclude<SettingsPage, "overview">, string> = {
   recovery: "Odzyskiwanie dostępu",
   logout: "Wyloguj z tego planu",
   app: "Aplikacja",
+  members: "Osoby i uprawnienia",
   groupPlan: "Plan grupy",
 };
 
@@ -2959,7 +2965,7 @@ function SettingsRow({ label, note, icon, target, onClick, dialog, disabled, dan
 }
 
 function SettingsView({
-  credentials, group, member, onLeave, planPicker, page: requestedPage, onNavigate, onOpenGroup,
+  credentials, group, member, onLeave, planPicker, page: requestedPage, onNavigate, onRemove, onRoleChange, busyMember,
   onProfileSync, theme, onThemeChange, savingProgress, onReplace,
 }: {
   credentials: Credentials;
@@ -2969,14 +2975,17 @@ function SettingsView({
   planPicker?: ReactNode;
   page: SettingsPage;
   onNavigate: (page: SettingsPage) => void;
-  onOpenGroup: () => void;
+  onRemove: (person: Member) => void;
+  onRoleChange: (memberId: string, isAdmin: boolean) => Promise<void>;
+  busyMember: string;
   onProfileSync?: () => void;
   theme: Theme;
   onThemeChange: (theme: Theme) => void;
   savingProgress: boolean;
   onReplace: (group: Group) => void;
 }) {
-  const page = requestedPage === "groupPlan" && !member.isAdmin ? "overview" : requestedPage;
+  const adminPage = requestedPage === "groupPlan" || requestedPage === "members";
+  const page = adminPage && !member.isAdmin ? "overview" : requestedPage;
   const onOverview = page === "overview";
   const parent = page === "transfer" || page === "recovery" || page === "logout" ? "access" : "overview";
   const onboarding = useOnboarding();
@@ -3040,7 +3049,8 @@ function SettingsView({
               <div><h2 id="settings-admin-title">Zarządzanie grupą</h2><p>Zmiany dotyczą całej grupy „{group.name}”.</p></div>
             </div>
             <div className="settings-card settings-menu">
-              <SettingsRow label="Osoby i uprawnienia" note="Zaproś osoby i zarządzaj ich dostępem" icon="group" onClick={onOpenGroup} />
+              <SettingsRow label={settingsTitles.members} note="Zarządzaj dostępem i rolami uczestników" icon="group"
+                target="members" onClick={() => onNavigate("members")} />
               <SettingsRow label={settingsTitles.groupPlan} note="Zmień harmonogram lub zacznij plan od początku" icon="book"
                 target="groupPlan" onClick={() => onNavigate("groupPlan")} />
             </div>
@@ -3113,6 +3123,8 @@ function SettingsView({
             </button>
           </div>}
         </section>}
+        {page === "members" && <GroupMembersSettings credentials={credentials} group={group} member={member}
+          onRemove={onRemove} onRoleChange={onRoleChange} busyMember={busyMember} />}
         {page === "groupPlan" && <>
           <p className="settings-intro">Zmiany dotyczą wszystkich osób w grupie „{group.name}”.</p>
           <PlanReplacement group={group} credentials={credentials} disabled={savingProgress} onReplace={onReplace} />

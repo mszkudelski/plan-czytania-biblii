@@ -48,6 +48,9 @@ test('visual inventory of reading, recovery, group administration and settings o
   await capture(page, 'plan');
   await tab(page, 'Grupa').click(); await expect(page.locator('.member-row')).toHaveCount(2);
   await capture(page, 'grupa');
+  await expect(page.getByRole('button', { name: /Zarządzaj profilem/ })).toHaveCount(0);
+  await openSettings(page, 'Osoby i uprawnienia');
+  await capture(page, 'ustawienia-osoby-i-uprawnienia');
   await page.getByRole('button', { name: 'Zarządzaj profilem Anna E2E', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Anna E2E', exact: true });
   await expect(dialog).toBeVisible(); await capture(page, 'zarzadzanie-profilem');

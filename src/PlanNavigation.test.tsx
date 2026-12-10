@@ -79,7 +79,8 @@ it.each([false, true])("opens original completed, overdue and future rows withou
 it.each([false, true])("groups settings by purpose and only exposes group management to administrators (%s)", async isAdmin => {
   const group: Group = { id: "g", name: "Czytamy razem", createdAt: today, startDate: today,
     frequency: { kind: "custom", days: [1, 3, 5] },
-    members: [{ id: "m", name: "Tester", color: "green", isAdmin }], progress: { m: {} },
+    members: [{ id: "m", name: "Tester", color: "green", isAdmin },
+      { id: "guest", name: "Anna", color: "blue", isAdmin: false }], progress: { m: {}, guest: {} },
     planDays: [{ id: "d", index: 0, date: today, title: "", segments: [{ id: "s", label: "Rdz 1", section: "Biblia" }] }],
   };
   const onProfileSync = vi.fn();
@@ -120,10 +121,19 @@ it.each([false, true])("groups settings by purpose and only exposes group manage
     expect(settings.querySelector(".replacement-warning")?.textContent).toContain("postęp wszystkich uczestników");
     await click(button("Wróć do ustawień"));
     await click(button("Osoby i uprawnienia"));
-    expect(container.querySelector(".settings-layout")).toBeNull();
-    expect([...container.querySelectorAll(".page-title h1")].some(title => title.textContent === "Grupa")).toBe(true);
-    expect(button("Zaproś")).toBeDefined();
+    expect(settings.querySelector(".settings-detail-title")?.textContent).toBe("Osoby i uprawnienia");
+    expect(button("Zarządzaj profilem Anna")).toBeDefined();
+    expect(button("Usuń Anna")).toBeDefined();
+    expect(settings.querySelector(".group-access-help")).not.toBeNull();
+    expect(button("Zaproś")).toBeUndefined();
   }
+  await click(button("Grupa"));
+  expect(container.querySelectorAll(".member-row")).toHaveLength(2);
+  expect(container.querySelector('[aria-label="Postęp grupy"]')?.textContent).toContain("% planu");
+  expect(Boolean(button("Zaproś"))).toBe(isAdmin);
+  expect(button("Zarządzaj profilem Anna")).toBeUndefined();
+  expect(button("Usuń Anna")).toBeUndefined();
+  expect(container.querySelector(".group-access-help")).toBeNull();
 });
 
 
