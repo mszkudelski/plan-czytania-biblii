@@ -52,11 +52,13 @@ it.each([false, true])("opens original completed, overdue and future rows withou
   const originalProgress = structuredClone(group.progress);
   for (const index of [0, 3, 24, 24]) {
     await click(button("Plan"));
+    expect(window.location.search).toBe("?tab=plan");
     const row = container.querySelector<HTMLButtonElement>(`[data-day-id="d${index}"].plan-day-row`)!;
     expect(row.tagName).toBe("BUTTON"); expect(row.type).toBe("button");
     expect(row.getAttribute("aria-label")).toContain(group.planDays[index].segments[0].label);
     vi.spyOn(window, "scrollY", "get").mockReturnValue(720);
     await click(row);
+    expect(window.location.search).toBe("?tab=czytaj");
     const card = container.querySelector<HTMLElement>('.reading-focus')!;
     for (const chapter of readingChapters(group.planDays[index].segments[0])) expect(card.textContent).toContain(chapter);
     expect(document.activeElement).toBe(card);
@@ -85,12 +87,13 @@ it.each([false, true])("groups settings by purpose and only exposes group manage
   };
   const onProfileSync = vi.fn();
   const onThemeChange = vi.fn();
+  window.history.replaceState(null, "", "/?tab=ustawienia&source=test");
   await act(async () => root.render(<Onboarding group={group} credentials={credentials} ready>
     <Dashboard group={group} credentials={credentials} setGroup={vi.fn()} onCredentialsChange={vi.fn()}
       theme="light" onThemeChange={onThemeChange} promptReady refreshing={false} syncMessage=""
       onRefresh={vi.fn()} onLeave={vi.fn()} onProfileSync={onProfileSync} />
   </Onboarding>));
-  await click(button("Ustawienia"));
+  expect(button("Ustawienia").getAttribute("aria-current")).toBe("page");
   const settings = container.querySelector(".settings-layout")!;
   expect(settings.querySelector(".settings-current-plan")?.textContent).toContain("Czytamy razem");
   expect(button("Moje dni czytania").textContent).toContain("Poniedziałek, środa i piątek");
@@ -128,12 +131,19 @@ it.each([false, true])("groups settings by purpose and only exposes group manage
     expect(button("Zaproś")).toBeUndefined();
   }
   await click(button("Grupa"));
+  expect(window.location.search).toBe("?tab=grupa&source=test");
   expect(container.querySelectorAll(".member-row")).toHaveLength(2);
   expect(container.querySelector('[aria-label="Postęp grupy"]')?.textContent).toContain("% planu");
   expect(Boolean(button("Zaproś"))).toBe(isAdmin);
   expect(button("Zarządzaj profilem Anna")).toBeUndefined();
   expect(button("Usuń Anna")).toBeUndefined();
   expect(container.querySelector(".group-access-help")).toBeNull();
+  await act(async () => {
+    window.history.replaceState(null, "", "/?tab=ustawienia&source=test");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
+  expect(button("Ustawienia").getAttribute("aria-current")).toBe("page");
+  expect(button("Informacje o planie")).toBeDefined();
 });
 
 
