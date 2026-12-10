@@ -134,6 +134,10 @@ export const reading = (page, label) => page.locator('.simple-readings button').
 });
 export const extraReading = page => page.locator('.simple-readings button.reading-extra');
 export const tab = (page, name) => page.locator('nav:visible').getByRole('button', { name, exact: true });
+export async function openSettings(page, ...rows) {
+  await tab(page, 'Ustawienia').click();
+  for (const name of rows) await page.getByRole('button', { name, exact: true }).click();
+}
 export async function expectFloatingPopup(page, popup) {
   const box = await popup.boundingBox();
   const viewport = page.viewportSize();

@@ -26,7 +26,8 @@ afterEach(async () => {
 });
 function button(label: string) {
   return [...container.querySelectorAll<HTMLButtonElement>("button")].find(button =>
-    button.textContent === label || button.getAttribute("aria-label") === label)!;
+    button.textContent?.trim() === label || button.getAttribute("aria-label") === label ||
+    document.getElementById(button.getAttribute("aria-labelledby") ?? "")?.textContent === label)!;
 }
 async function click(element: HTMLElement) { await act(async () => element.click()); }
 it.each([false, true])("opens original completed, overdue and future rows without writes and restores Plan position (recovery: %s)", async recovery => {
@@ -73,6 +74,66 @@ it.each([false, true])("opens original completed, overdue and future rows withou
   expect(container.querySelector(".settings-plan-picker button")).toBe(button("Moje plany"));
   await click(button("Czytaj"));
   expect(button("Moje plany")).toBeUndefined();
+});
+
+it.each([false, true])("groups settings by purpose and only exposes group management to administrators (%s)", async isAdmin => {
+  const group: Group = { id: "g", name: "Czytamy razem", createdAt: today, startDate: today,
+    frequency: { kind: "custom", days: [1, 3, 5] },
+    members: [{ id: "m", name: "Tester", color: "green", isAdmin },
+      { id: "guest", name: "Anna", color: "blue", isAdmin: false }], progress: { m: {}, guest: {} },
+    planDays: [{ id: "d", index: 0, date: today, title: "", segments: [{ id: "s", label: "Rdz 1", section: "Biblia" }] }],
+  };
+  const onProfileSync = vi.fn();
+  const onThemeChange = vi.fn();
+  await act(async () => root.render(<Onboarding group={group} credentials={credentials} ready>
+    <Dashboard group={group} credentials={credentials} setGroup={vi.fn()} onCredentialsChange={vi.fn()}
+      theme="light" onThemeChange={onThemeChange} promptReady refreshing={false} syncMessage=""
+      onRefresh={vi.fn()} onLeave={vi.fn()} onProfileSync={onProfileSync} />
+  </Onboarding>));
+  await click(button("Ustawienia"));
+  const settings = container.querySelector(".settings-layout")!;
+  expect(settings.querySelector(".settings-current-plan")?.textContent).toContain("Czytamy razem");
+  expect(button("Moje dni czytania").textContent).toContain("Poniedziałek, środa i piątek");
+  expect(button("Pobierz plan CSV")).toBeUndefined();
+  expect(button("Zresetuj plan")).toBeUndefined();
+  await click(button("Informacje o planie"));
+  expect(button("Pobierz plan CSV")).toBeDefined();
+  await click(button("Wróć do ustawień"));
+  expect(document.activeElement).toBe(button("Informacje o planie"));
+  await click(button("Dostęp i urządzenia"));
+  expect(button("Otwórz ten plan na innym urządzeniu")).toBeDefined();
+  await click(button("Synchronizuj wszystkie moje plany"));
+  expect(onProfileSync).toHaveBeenCalledOnce();
+  await click(button("Jak odzyskać dostęp?"));
+  expect(settings.querySelector(".group-access-card")).not.toBeNull();
+  await click(button("Wróć do dostępu i urządzeń"));
+  expect(document.activeElement).toBe(button("Jak odzyskać dostęp?"));
+  await click(button("Wróć do ustawień"));
+  await click(button("Aplikacja"));
+  await click(button("Ciemny"));
+  expect(onThemeChange).toHaveBeenCalledWith("dark");
+  await click(button("Wróć do ustawień"));
+  expect(Boolean(button("Plan grupy"))).toBe(isAdmin);
+  expect(Boolean(button("Osoby i uprawnienia"))).toBe(isAdmin);
+  if (isAdmin) {
+    await click(button("Plan grupy"));
+    await click(button("Zresetuj plan"));
+    expect(settings.querySelector(".replacement-warning")?.textContent).toContain("postęp wszystkich uczestników");
+    await click(button("Wróć do ustawień"));
+    await click(button("Osoby i uprawnienia"));
+    expect(settings.querySelector(".settings-detail-title")?.textContent).toBe("Osoby i uprawnienia");
+    expect(button("Zarządzaj profilem Anna")).toBeDefined();
+    expect(button("Usuń Anna")).toBeDefined();
+    expect(settings.querySelector(".group-access-help")).not.toBeNull();
+    expect(button("Zaproś")).toBeUndefined();
+  }
+  await click(button("Grupa"));
+  expect(container.querySelectorAll(".member-row")).toHaveLength(2);
+  expect(container.querySelector('[aria-label="Postęp grupy"]')?.textContent).toContain("% planu");
+  expect(Boolean(button("Zaproś"))).toBe(isAdmin);
+  expect(button("Zarządzaj profilem Anna")).toBeUndefined();
+  expect(button("Usuń Anna")).toBeUndefined();
+  expect(container.querySelector(".group-access-help")).toBeNull();
 });
 
 

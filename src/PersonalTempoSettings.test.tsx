@@ -22,6 +22,8 @@ beforeEach(async () => {
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 it("keeps preview collapsed, supports arbitrary weekday selection, and cancels without writing", async () => {
   await act(async () => container.querySelector<HTMLButtonElement>(".tempo-setting-button")!.click());
+  expect([...container.querySelectorAll(".simple-days button")].map(day => day.getAttribute("aria-label")))
+    .toEqual(["Poniedziałek", "Wtorek", "Środa", "Czwartek", "Piątek", "Sobota", "Niedziela"]);
   expect(container.querySelector<HTMLDetailsElement>("details")?.open).toBe(false);
   await click("3 dni");
   expect(container.querySelectorAll('[aria-pressed="true"]')).toHaveLength(3);

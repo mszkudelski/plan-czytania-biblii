@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures.mjs';
 import { createECDH, randomBytes } from 'node:crypto';
-import { createPlan, openPlan, tab, readGroup, reading, expectSaved, saveProgress, recoveryKey } from './helpers.mjs';
+import { createPlan, openPlan, tab, readGroup, reading, expectSaved, saveProgress, recoveryKey, openSettings } from './helpers.mjs';
 
 // Headless shell always reports Notification.permission as denied. Use the
 // full Chromium browser so these regressions exercise native permission states.
@@ -143,7 +143,7 @@ test('notification settings reload the saved hour and disable through the deploy
   expect((await request.post(path(session), { data: body(session, deviceId, 'save', { settings, subscription: testSubscription() }) })).status()).toBe(200);
   try {
     await openPlan(page, session);
-    await tab(page, 'Ustawienia').click();
+    await openSettings(page, 'Przypomnienia');
     const panel = page.getByRole('region', { name: 'Powiadomienia o czytaniu' });
     await expect(panel.getByLabel('Godzina przypomnienia')).toHaveValue('19:35');
     await expect(panel).toContainText('Europe/Warsaw');
@@ -190,12 +190,15 @@ test('notification settings reload the saved hour and disable through the deploy
     }
     await page.reload();
     await tab(page, 'Ustawienia').click();
+    const reminderRow = page.getByRole('button', { name: 'Przypomnienia', exact: true });
+    await expect(reminderRow).toContainText('09:15');
+    await reminderRow.click();
     await expect(panel.getByLabel('Godzina przypomnienia')).toHaveValue('09:15');
     await panel.getByRole('button', { name: 'Wyłącz przypomnienia', exact: true }).click();
     await expect(panel.getByRole('status')).toContainText('wyłączone');
     expect(await (await request.post(path(session), { data: body(session, deviceId, 'read') })).json()).toBeNull();
     await page.reload();
-    await tab(page, 'Ustawienia').click();
+    await openSettings(page, 'Przypomnienia');
     await expect(panel.getByRole('heading', { name: 'O której przypomnieć Ci o czytaniu?' })).toBeVisible();
     await expect(panel.getByLabel('Godzina przypomnienia')).toBeVisible();
   } finally { await request.post(path(session), { data: body(session, deviceId, 'disable') }); }
@@ -206,7 +209,7 @@ test('blocked notification permission is explained without changing settings', a
   await setNotificationPermission(page, 'denied');
   await openPlan(page, session);
   await expect.poll(() => page.evaluate(() => Notification.permission)).toBe('denied');
-  await tab(page, 'Ustawienia').click();
+  await openSettings(page, 'Przypomnienia');
   const panel = page.getByRole('region', { name: 'Powiadomienia o czytaniu' });
   await expect(panel).toContainText('Powiadomienia są zablokowane');
   await expect(panel).toContainText('ikonę ustawień strony');
@@ -230,8 +233,7 @@ test('logout disables only this device reminder', async ({ page, request }) => {
   }
   try {
     await openPlan(page, session);
-    await tab(page, 'Ustawienia').click();
-    await page.getByRole('button', { name: 'Wyloguj', exact: true }).click();
+    await openSettings(page, 'Dostęp i urządzenia', 'Wyloguj z tego planu');
     await page.getByRole('button', { name: 'Wyloguj z tego urządzenia', exact: true }).click();
     await expect.poll(() => page.evaluate(() => localStorage.getItem('plan-czytania-biblii-credentials'))).toBeNull();
     expect(await (await request.post(path(session), { data: body(session, deviceId, 'read') })).json()).toBeNull();
@@ -254,7 +256,7 @@ test('mobile iOS explains installation and keeps the notification panel within t
   await reading(page, 'Mt 1').click();
   await expectSaved(request, session, ['s0', 's1']);
   await expect(page.locator('.install-app-card')).toBeVisible();
-  await tab(page, 'Ustawienia').click();
+  await openSettings(page, 'Przypomnienia');
   await expect(page.locator('.install-app-card')).toBeHidden();
   const panel = page.getByRole('region', { name: 'Powiadomienia o czytaniu' });
   await expect(panel).toContainText('Chcesz włączyć powiadomienia?');
@@ -279,7 +281,7 @@ test('desktop setup presents the next action without requiring installation', as
   await setNotificationPermission(page, 'prompt');
   const session = await createPlan(request, 'notifications-desktop-guide');
   await openPlan(page, session);
-  await tab(page, 'Ustawienia').click();
+  await openSettings(page, 'Przypomnienia');
   const panel = page.getByRole('region', { name: 'Powiadomienia o czytaniu' });
   await expect(panel.getByRole('heading', { name: 'O której przypomnieć Ci o czytaniu?' })).toBeVisible();
   await expect(panel.getByRole('heading')).toHaveCount(1);
@@ -299,7 +301,7 @@ test('installed iOS app advances directly to the time and consent step', async (
   });
   const session = await createPlan(request, 'notifications-ios-installed');
   await openPlan(page, session);
-  await tab(page, 'Ustawienia').click();
+  await openSettings(page, 'Przypomnienia');
   const panel = page.getByRole('region', { name: 'Powiadomienia o czytaniu' });
   await expect(panel.getByRole('heading', { name: 'O której przypomnieć Ci o czytaniu?' })).toBeVisible();
   await expect(panel.getByLabel('Godzina przypomnienia')).toBeVisible();
@@ -311,7 +313,7 @@ test('unsupported browser explains the next action without a dead enable button'
   await page.addInitScript(() => { delete window.PushManager; });
   const session = await createPlan(request, 'notifications-unsupported');
   await openPlan(page, session);
-  await tab(page, 'Ustawienia').click();
+  await openSettings(page, 'Przypomnienia');
   const panel = page.getByRole('region', { name: 'Powiadomienia o czytaniu' });
   await expect(panel).toContainText('Ta przeglądarka nie obsługuje powiadomień');
   await expect(panel).toContainText('Otwórz plan w aktualnej wersji');

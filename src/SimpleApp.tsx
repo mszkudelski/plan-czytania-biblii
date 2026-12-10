@@ -1,7 +1,7 @@
 import ProfileSyncSetup from "./ProfileSyncSetup";
 import { setPlanHidden, useProfileSync } from "./useProfileSync";
 import type { ProfileSnapshot } from "./lib/profile-sync";
-import PersonalTempoSettings from "./PersonalTempoSettings";
+import PersonalTempoSettings, { personalTempoSummary } from "./PersonalTempoSettings";
 import { projectPersonalTempo } from "./lib/personal-tempo";
 import { readingChapters } from "./lib/reading-parts";
 import { groupStartDay, initialRecoveryStart, skippedSegmentIds, type ReadingStartChoice } from "./lib/personal-schedule";
@@ -101,6 +101,7 @@ import type {
 } from "./types";
 
 type Tab = "today" | "plan" | "group" | "settings";
+type SettingsEntryPage = "overview" | "access";
 type Theme = "light" | "dark";
 type IconName =
   | "book"
@@ -122,6 +123,9 @@ type IconName =
   | "double-left"
   | "double-right"
   | "install"
+  | "bell"
+  | "devices"
+  | "shield"
   | "share"
   | "refresh";
 
@@ -197,6 +201,9 @@ function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
         <path d="M5 21h14a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2" />
       </>
     ),
+    bell: <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0" />,
+    devices: <path d="M11 16H3V5h15v3M6 20h5m5-9h5v9h-5z" />,
+    shield: <path d="M12 21s7-3 7-9V6l-7-3-7 3v6c0 6 7 9 7 9Zm-3-9 2 2 4-4" />,
     share: (
       <>
         <path d="M12 3v12M8 7l4-4 4 4" />
@@ -274,8 +281,10 @@ export default function SimpleApp() {
   );
   const [transferPurpose, setTransferPurpose] = useState<"recovery" | "pairing">(() => /^#restore=/i.test(window.location.hash) ? "recovery" : "pairing");
   const [savedPlans, setSavedPlans] = useState(loadSavedPlans);
-  const [profileScreen, setProfileScreen] = useState(false);
-  const profileSync = useProfileSync(savedPlans, profileScreen, setSavedPlans);
+  const [profileScreen, setProfileScreen] = useState<false | "start" | "settings">(false);
+  const [settingsEntry, setSettingsEntry] = useState<SettingsEntryPage | null>(null);
+  const clearSettingsEntry = useCallback(() => setSettingsEntry(null), []);
+  const profileSync = useProfileSync(savedPlans, Boolean(profileScreen), setSavedPlans);
   const [credentials, setCredentials] = useState<Credentials | null>(() => {
     const reminderPlan = new URLSearchParams(window.location.search).get("reading");
     const saved = !joinInvite && !transferCode &&
@@ -313,6 +322,7 @@ export default function SimpleApp() {
       setPlanEntry(null);
       setAccessView(null);
       setProfileScreen(false);
+      setSettingsEntry(null);
     }
     window.addEventListener("hashchange", readAccessLink);
     const syncSavedPlans = (event: StorageEvent) => {
@@ -484,6 +494,7 @@ export default function SimpleApp() {
   }
 
   function enter(groupData: Group, nextCredentials: Credentials, isNew = false) {
+    setSettingsEntry(null);
     setPlanHidden(nextCredentials.groupId, false);
     const previous = activeCredentials.current;
     if (previous && previous.groupId !== nextCredentials.groupId) {
@@ -499,7 +510,8 @@ export default function SimpleApp() {
     window.scrollTo(0, 0);
   }
 
-  function openSavedPlan(plan: SavedPlan) {
+  function openSavedPlan(plan: SavedPlan, settingsPage: SettingsEntryPage | null = null) {
+    setSettingsEntry(settingsPage);
     const next = plan.credentials;
     const previous = activeCredentials.current;
     if (previous && previous.groupId !== next.groupId) {
@@ -573,10 +585,13 @@ export default function SimpleApp() {
 
   const savedInvite = joinInvite && savedPlans.find(plan => plan.credentials.groupId === joinInvite.groupId);
   const currentName = group?.members?.find(member => member.id === credentials?.memberId)?.name;
+  const planPickerProps = {
+    plans: savedPlans, groupId: credentials?.groupId, groupName: group?.name,
+    onSelect: openSavedPlan, onJoin: () => setPlanEntry("join"), onCreate: () => setPlanEntry("create"),
+    onOpen: profileSync.refresh,
+  };
   const planPicker = (credentials || savedPlans.length > 0) && (
-    <PlanPicker plans={savedPlans} groupId={credentials?.groupId} groupName={group?.name}
-      onSelect={openSavedPlan} onJoin={() => setPlanEntry("join")} onCreate={() => setPlanEntry("create")}
-      onOpen={profileSync.refresh} onProfileSync={() => setProfileScreen(true)} />
+    <PlanPicker {...planPickerProps} onProfileSync={() => setProfileScreen("start")} />
   );
 
   let content: React.ReactNode;
@@ -595,7 +610,10 @@ export default function SimpleApp() {
             onPaired={snapshot => finishProfileSync(snapshot, snapshot.plans.map(plan => plan.credentials.groupId), true)}
             onResolved={(snapshot, useShared) => finishProfileSync(snapshot, useShared, false)}
             onDisconnect={profileSync.disconnect}
-            onBack={() => setProfileScreen(false)}
+            onBack={() => {
+              setSettingsEntry(profileScreen === "settings" ? "access" : null);
+              setProfileScreen(false);
+            }}
             qr={code => <QrCode value={code} label="Kod QR do synchronizacji planów" />}
             scanner={(onScan, close) => <TransferQrScanner onScan={onScan} onClose={close} />}
           />
@@ -653,7 +671,7 @@ export default function SimpleApp() {
         onCreated={(group, credentials) => enter(group, credentials, true)}
         onRecovered={enter}
         onJoinInvite={setJoinInvite}
-        onProfileSync={() => setProfileScreen(true)}
+        onProfileSync={() => setProfileScreen("start")}
         planPicker={planPicker}
         onCancel={planEntry === "create" ? () => dismissAccess() : undefined}
         initialOwnerName={currentName}
@@ -663,6 +681,8 @@ export default function SimpleApp() {
       />
     );
   } else if (group) {
+    const otherPlans = savedPlans.filter(plan => plan.credentials.groupId !== group.id);
+    const selectFromSettings = (plan: SavedPlan) => openSavedPlan(plan, "overview");
     content = (
       <Dashboard
         key={`${credentials.groupId}:${credentials.memberId}:${credentials.token}`}
@@ -676,10 +696,12 @@ export default function SimpleApp() {
         refreshing={refreshing}
         syncMessage={syncMessage}
         onRefresh={() => setRetry((current) => current + 1)}
-        planPicker={planPicker}
-        readingTitle={<ReadingPlanTitle name={group.name}
-          plans={savedPlans.filter(plan => plan.credentials.groupId !== group.id)}
-          onSelect={openSavedPlan} onOpen={profileSync.refresh} />}
+        planPicker={<PlanPicker {...planPickerProps} onSelect={selectFromSettings} settingsRow />}
+        onProfileSync={() => setProfileScreen("settings")}
+        initialSettingsPage={settingsEntry}
+        onSettingsEntry={clearSettingsEntry}
+        settingsPlanName={<PlanSwitcher name={group.name} plans={otherPlans} onSelect={selectFromSettings} onOpen={profileSync.refresh} />}
+        readingTitle={<ReadingPlanTitle name={group.name} plans={otherPlans} onSelect={openSavedPlan} onOpen={profileSync.refresh} />}
         onLeave={() => void disconnectPlan(true)}
       />
     );
@@ -888,12 +910,18 @@ function InstallApp() {
   );
 }
 
-export function ReadingPlanTitle({ name, plans, onSelect, onOpen }: {
+type PlanSwitcherProps = {
   name: string;
   plans: SavedPlan[];
   onSelect: (plan: SavedPlan) => void;
   onOpen: () => void;
-}) {
+};
+
+export function ReadingPlanTitle(props: PlanSwitcherProps) {
+  return props.plans.length ? <PlanSwitcher {...props} heading /> : <PageTitle title={props.name} />;
+}
+
+function PlanSwitcher({ name, plans, onSelect, onOpen, heading = false }: PlanSwitcherProps & { heading?: boolean }) {
   const [open, setOpen] = useState(false);
   const title = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -907,9 +935,10 @@ export function ReadingPlanTitle({ name, plans, onSelect, onOpen }: {
     return () => document.removeEventListener("pointerdown", closeOutside);
   }, [open]);
 
-  if (!plans.length) return <PageTitle title={name} />;
+  if (!plans.length) return <strong>{name}</strong>;
+  const Title = heading ? "h1" : "strong";
   return (
-    <div className="page-title reading-plan-title" ref={title}
+    <div className={heading ? "page-title reading-plan-title" : "settings-plan-switcher"} ref={title}
       onBlur={event => {
         if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
       }}
@@ -919,7 +948,7 @@ export function ReadingPlanTitle({ name, plans, onSelect, onOpen }: {
         setOpen(false);
         trigger.current?.focus();
       }}>
-      <h1>
+      <Title>
         <button type="button" className="reading-plan-trigger" ref={trigger}
           aria-expanded={open} aria-controls={open ? listId : undefined} aria-description="Zmień plan"
           onClick={() => {
@@ -928,7 +957,7 @@ export function ReadingPlanTitle({ name, plans, onSelect, onOpen }: {
           }}>
           {name}<Icon name="down" size={16} />
         </button>
-      </h1>
+      </Title>
       {open && (
         <ul className="reading-plan-options" id={listId} aria-label="Inne plany">
           {plans.map(plan => (
@@ -944,7 +973,7 @@ export function ReadingPlanTitle({ name, plans, onSelect, onOpen }: {
   );
 }
 
-function PlanPicker({ plans, groupId, groupName, onSelect, onJoin, onCreate, onOpen, onProfileSync }: {
+function PlanPicker({ plans, groupId, groupName, onSelect, onJoin, onCreate, onOpen, onProfileSync, settingsRow }: {
   plans: SavedPlan[];
   groupId?: string;
   groupName?: string;
@@ -952,16 +981,21 @@ function PlanPicker({ plans, groupId, groupName, onSelect, onJoin, onCreate, onO
   onJoin: () => void;
   onCreate: () => void;
   onOpen: () => void;
-  onProfileSync: () => void;
+  onProfileSync?: () => void;
+  settingsRow?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const currentLabel = groupName ?? plans.find(plan => plan.credentials.groupId === groupId)?.name ?? "Zapisany plan";
+  function open() {
+    dialog.current?.showModal();
+    onOpen();
+  }
   return (
     <div className="plan-picker">
-      <button type="button" className="plan-picker-trigger" aria-haspopup="dialog"
-        onClick={() => { dialog.current?.showModal(); onOpen(); }}>
+      {settingsRow ? <SettingsRow label="Moje plany" note="Przełącz plan, utwórz nowy lub dołącz do grupy" icon="plan"
+        dialog onClick={open} /> : <button type="button" className="plan-picker-trigger" aria-haspopup="dialog" onClick={open}>
         <Icon name="plan" size={17} /> Moje plany
-      </button>
+      </button>}
       <dialog ref={dialog} className="plan-picker-dialog" aria-labelledby="plan-picker-title">
         <header>
           <h2 id="plan-picker-title">Moje plany</h2>
@@ -989,9 +1023,9 @@ function PlanPicker({ plans, groupId, groupName, onSelect, onJoin, onCreate, onO
           <button type="button" className="scanner-button" onClick={() => { dialog.current?.close(); onJoin(); }}>
             Dołącz do kolejnego planu
           </button>
-          <button type="button" className="link-button" onClick={() => { dialog.current?.close(); onProfileSync(); }}>
+          {onProfileSync && <button type="button" className="link-button" onClick={() => { dialog.current?.close(); onProfileSync(); }}>
             Synchronizacja planów
-          </button>
+          </button>}
         </div>
       </dialog>
     </div>
@@ -1332,7 +1366,7 @@ function TransferSetup({
         <p className="setup-description">
           {purpose === "recovery"
             ? "Wklej link lub kod od administratora albo zeskanuj jego QR. Dostęp jest jednorazowy i ważny przez 10 minut. Otworzysz swój dotychczasowy profil i postęp."
-            : "Zeskanuj kod QR wyświetlony na urządzeniu, na którym działa Twój plan: Ustawienia → Połącz inne urządzenie. Oba urządzenia zachowają dostęp do tego samego profilu."}
+            : "Zeskanuj kod QR wyświetlony na urządzeniu, na którym działa Twój plan: Ustawienia → Dostęp i urządzenia → Otwórz ten plan na innym urządzeniu. Oba urządzenia zachowają dostęp do tego samego profilu."}
         </p>
         {hasCurrentProfile && <p className="simple-alert">Masz już otwarty profil na tym urządzeniu. Po potwierdzeniu przełączysz się na profil wskazany w linku.</p>}
         {scannerOpen && (
@@ -1894,6 +1928,10 @@ export function Dashboard({
   onRefresh,
   onLeave,
   planPicker,
+  onProfileSync,
+  initialSettingsPage,
+  onSettingsEntry,
+  settingsPlanName,
   readingTitle,
 }: {
   credentials: Credentials;
@@ -1908,13 +1946,25 @@ export function Dashboard({
   onRefresh: () => void;
   onLeave: () => void;
   planPicker?: ReactNode;
+  onProfileSync?: () => void;
+  initialSettingsPage?: SettingsEntryPage | null;
+  onSettingsEntry?: () => void;
+  settingsPlanName?: ReactNode;
   readingTitle?: ReactNode;
 }) {
-  const [tab, updateTab] = useState<Tab>("today");
+  const [tab, updateTab] = useState<Tab>(initialSettingsPage ? "settings" : "today");
+  const [settingsPage, setSettingsPage] = useState<SettingsPage>(initialSettingsPage ?? "overview");
   const [requestedReading, setRequestedReading] = useState<{ dayId: string }>();
   const planPosition = useRef({ top: 0, dayId: "" });
   const content = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (!initialSettingsPage) return;
+    const selector = initialSettingsPage === "overview" ? ".settings-sidebar h1" : ".settings-detail-title";
+    content.current?.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
+    onSettingsEntry?.();
+  }, [initialSettingsPage, onSettingsEntry]);
   function setTab(next: Tab) {
+    if (next === "settings") setSettingsPage("overview");
     if (next === tab) return;
     if (tab === "plan") planPosition.current.top = window.scrollY;
     updateTab(next);
@@ -1985,9 +2035,10 @@ export function Dashboard({
     };
   }, []);
   const [busyMember, setBusyMember] = useState("");
+  const showingMembers = tab === "group" || (tab === "settings" && settingsPage === "members");
 
   useEffect(() => {
-    if (tab !== "group") return;
+    if (!showingMembers) return;
     let cancelled = false;
     const requestRevision = progressQueue.revision;
     getGroup(credentials.groupId)
@@ -2004,7 +2055,7 @@ export function Dashboard({
       })
       .catch(() => undefined);
     return () => { cancelled = true; };
-  }, [credentials.groupId, credentials.memberId, progressQueue, setGroup, tab]);
+  }, [credentials.groupId, credentials.memberId, progressQueue, setGroup, showingMembers]);
 
   const member = visibleGroup.members.find((item) => item.id === credentials.memberId);
   if (!member) return null;
@@ -2111,13 +2162,9 @@ export function Dashboard({
         )}
         {tab === "group" && (
           <GroupView
-            credentials={credentials}
             group={visibleGroup}
             member={member}
             onInvite={() => setInviteOpen(true)}
-            onRemove={remove}
-            onRoleChange={changeRole}
-            busyMember={busyMember}
           />
         )}
         {tab === "settings" && (
@@ -2127,6 +2174,15 @@ export function Dashboard({
             member={member}
             onLeave={onLeave}
             planPicker={planPicker}
+            planName={settingsPlanName}
+            page={settingsPage}
+            onNavigate={setSettingsPage}
+            onRemove={remove}
+            onRoleChange={changeRole}
+            busyMember={busyMember}
+            onProfileSync={onProfileSync}
+            theme={theme}
+            onThemeChange={onThemeChange}
             savingProgress={progressQueue.hasPending}
             onReplace={next => setGroup(progressQueue.replaceGroup(next))}
           />
@@ -2749,25 +2805,11 @@ function PlanView({
   );
 }
 
-function GroupView({
-  credentials,
-  group,
-  member,
-  onInvite,
-  onRemove,
-  onRoleChange,
-  busyMember,
-}: {
-  credentials: Credentials;
+function GroupView({ group, member, onInvite }: {
   group: Group;
   member: Member;
   onInvite: () => void;
-  onRemove: (member: Member) => void;
-  onRoleChange: (memberId: string, isAdmin: boolean) => Promise<void>;
-  busyMember: string;
 }) {
-  const [managedId, setManagedId] = useState<string | null>(null);
-  const managedPerson = group.members.find((person) => person.id === managedId);
   const ranking = group.members
     .map((person) => ({
       ...person,
@@ -2794,8 +2836,7 @@ function GroupView({
           ) : undefined
         }
       />
-      <GroupAccessHint key={`${group.id}:${member.id}`} group={group} member={member} />
-      <section className="simple-list">
+      <section className="simple-list" aria-label="Postęp grupy">
         {ranking.map((person, index) => (
           <div className="member-row" key={person.id}>
             <span className="rank-number">{index + 1}</span>
@@ -2807,7 +2848,6 @@ function GroupView({
                 {person.name}
                 {person.id === member.id && <small> Ty</small>}
               </strong>
-              {person.isAdmin && <span className="admin-badge">Administrator</span>}
               <span>
                 {formatProgressPercent(person.metrics.progressPercent)}% planu
               </span>
@@ -2822,25 +2862,50 @@ function GroupView({
                 {person.metrics.paceDays > 0 ? "+" : ""}
                 {person.metrics.paceDays} d.
               </b>
-              {member.isAdmin && person.id !== member.id && <button
-                className="small-button manage-member-button"
-                aria-label={`Zarządzaj profilem ${person.name}`}
-                onClick={() => setManagedId(person.id)}>Zarządzaj</button>}
-              {member.isAdmin && !person.isAdmin && person.id !== member.id && (
-                <button
-                  className="remove-member-button"
-                  disabled={busyMember === person.id}
-                  onClick={() => onRemove(person)}
-                  aria-label={`Usuń ${person.name}`}
-                >
-                  <Icon name="trash" size={16} />
-                </button>
-              )}
             </div>
           </div>
         ))}
       </section>
-      {member.isAdmin && managedPerson && <MemberAccessModal
+    </>
+  );
+}
+
+function GroupMembersSettings({ credentials, group, member, onRemove, onRoleChange, busyMember }: {
+  credentials: Credentials;
+  group: Group;
+  member: Member;
+  onRemove: (person: Member) => void;
+  onRoleChange: (memberId: string, isAdmin: boolean) => Promise<void>;
+  busyMember: string;
+}) {
+  const [managedId, setManagedId] = useState<string | null>(null);
+  const managedPerson = group.members.find(person => person.id === managedId);
+  const memberNames = group.members.map(person => normalizePersonName(person.name));
+
+  return (
+    <>
+      <GroupAccessHint key={`${group.id}:${member.id}`} group={group} member={member} />
+      <ul className="settings-card settings-members" aria-label="Osoby w grupie">
+        {group.members.map((person, index) => <li className="settings-member" key={person.id}>
+          <span className="simple-avatar" style={{ background: person.color }}>{initials(person.name)}</span>
+          <div className="settings-member-profile">
+            <strong>{person.name}{person.id === member.id && <small> · Ty</small>}</strong>
+            <span>{person.isAdmin ? "Administrator" : "Uczestnik"}
+              {memberNames.some((name, other) => other !== index && name === memberNames[index]) &&
+                ` · ${formatProgressPercent(getMemberMetrics(group, person.id).progressPercent)}% planu`}
+            </span>
+          </div>
+          {person.id !== member.id && <div className="settings-member-actions">
+            <button type="button" className="small-button manage-member-button"
+              aria-label={`Zarządzaj profilem ${person.name}`} onClick={() => setManagedId(person.id)}>Zarządzaj</button>
+            {!person.isAdmin && <button type="button" className="remove-member-button" disabled={Boolean(busyMember)}
+              onClick={() => onRemove(person)} aria-label={`Usuń ${person.name}`}>
+              <Icon name="trash" size={16} />
+            </button>}
+          </div>}
+        </li>)}
+      </ul>
+      {managedPerson && <MemberAccessModal
         key={managedPerson.id}
         credentials={credentials}
         person={managedPerson}
@@ -2854,35 +2919,222 @@ function GroupView({
   );
 }
 
+type SettingsPage = "overview" | "plan" | "days" | "reminders" | "access" | "transfer" | "recovery" | "logout" | "app" | "members" | "groupPlan";
+
+const settingsTitles: Record<Exclude<SettingsPage, "overview">, string> = {
+  plan: "Informacje o planie",
+  days: "Moje dni czytania",
+  reminders: "Powiadomienia o czytaniu",
+  access: "Dostęp i urządzenia",
+  transfer: "Połącz inne urządzenie",
+  recovery: "Odzyskiwanie dostępu",
+  logout: "Wyloguj z tego planu",
+  app: "Aplikacja",
+  members: "Osoby i uprawnienia",
+  groupPlan: "Plan grupy",
+};
+
+function SettingsRow({ label, note, icon, target, onClick, dialog, disabled, danger }: {
+  label: string;
+  note?: string;
+  icon: IconName;
+  target?: SettingsPage;
+  onClick: () => void;
+  dialog?: boolean;
+  disabled?: boolean;
+  danger?: boolean;
+}) {
+  const id = useId();
+  return (
+    <button type="button" className={`settings-row-button${danger ? " settings-row-danger" : ""}`} onClick={onClick}
+      aria-labelledby={id} aria-describedby={note ? `${id}-note` : undefined} aria-haspopup={dialog ? "dialog" : undefined}
+      data-settings-target={target} disabled={disabled}>
+      <span className="settings-row-icon"><Icon name={icon} size={19} /></span>
+      <span className="settings-row-copy">
+        <strong id={id}>{label}</strong>
+        {note && <span id={`${id}-note`}>{note}</span>}
+      </span>
+      <Icon name="right" size={17} />
+    </button>
+  );
+}
+
 function SettingsView({
-  credentials,
-  group,
-  member,
-  onLeave,
-  planPicker,
-  savingProgress,
-  onReplace,
+  credentials, group, member, onLeave, planPicker, planName, page: requestedPage, onNavigate, onRemove, onRoleChange, busyMember,
+  onProfileSync, theme, onThemeChange, savingProgress, onReplace,
 }: {
   credentials: Credentials;
   group: Group;
   member: Member;
   onLeave: () => void;
   planPicker?: ReactNode;
+  planName?: ReactNode;
+  page: SettingsPage;
+  onNavigate: (page: SettingsPage) => void;
+  onRemove: (person: Member) => void;
+  onRoleChange: (memberId: string, isAdmin: boolean) => Promise<void>;
+  busyMember: string;
+  onProfileSync?: () => void;
+  theme: Theme;
+  onThemeChange: (theme: Theme) => void;
   savingProgress: boolean;
   onReplace: (group: Group) => void;
 }) {
-  const startDate = group.planDays[0]?.date ?? group.startDate;
-  const endDate = group.planDays.at(-1)?.date ?? group.startDate;
-  const frequency = formatFrequency(group.frequency);
+  const adminPage = requestedPage === "groupPlan" || requestedPage === "members";
+  const page = adminPage && !member.isAdmin ? "overview" : requestedPage;
+  const onOverview = page === "overview";
+  const parent = page === "transfer" || page === "recovery" || page === "logout" ? "access" : "overview";
   const onboarding = useOnboarding();
-  const [transfer, setTransfer] = useState<{
-    code: string;
-    expiresAt: string;
-  } | null>(null);
+  const [reminderSummary, setReminderSummary] = useState("Godzina i powiadomienia na tym urządzeniu");
+  const layout = useRef<HTMLDivElement>(null);
+  const previousPage = useRef<SettingsPage>(page);
+  const restoreFocus = useRef<SettingsPage | null>(null);
+
+  function back() {
+    restoreFocus.current = page;
+    onNavigate(parent);
+  }
+
+  useLayoutEffect(() => {
+    if (previousPage.current === page) return;
+    previousPage.current = page;
+    const trigger = restoreFocus.current && layout.current?.querySelector<HTMLButtonElement>(`[data-settings-target="${restoreFocus.current}"]`);
+    restoreFocus.current = null;
+    if (trigger && !trigger.disabled) trigger.focus();
+    else layout.current?.querySelector<HTMLElement>(onOverview ? "h1" : ".settings-detail-title")?.focus();
+  }, [page, onOverview]);
+
+  const tempo = personalTempoSummary(group, member.id);
+  return (
+    <div className={`settings-layout${onOverview ? "" : " settings-layout-detail"}`} ref={layout}>
+      <aside className="settings-sidebar">
+        <h1 tabIndex={-1}>Ustawienia</h1>
+        <div className="settings-current-plan">
+          <div className="settings-current-plan-info">
+            <span className="settings-current-label"><Icon name="book" size={16} /> Aktualny plan</span>
+            {planName ?? <strong>{group.name}</strong>}
+            <span>{member.name} <span aria-hidden="true">·</span> {member.isAdmin ? "Administrator" : "Uczestnik"}</span>
+          </div>
+          <button type="button" className="settings-plan-info-button" data-settings-target="plan" onClick={() => onNavigate("plan")}>
+            Informacje o planie <Icon name="right" size={17} />
+          </button>
+        </div>
+      </aside>
+      <div className="settings-panel">
+        {onOverview ? <div className="settings-overview">
+          <section aria-labelledby="settings-reading-title">
+            <h2 id="settings-reading-title">Moje czytanie</h2>
+            <div className="settings-card settings-menu">
+              <SettingsRow label={settingsTitles.days} note={tempo} icon="today" target="days" disabled={savingProgress} onClick={() => onNavigate("days")} />
+              <SettingsRow label="Przypomnienia" note={reminderSummary} icon="bell" target="reminders" onClick={() => onNavigate("reminders")} />
+            </div>
+          </section>
+          <section aria-labelledby="settings-access-title">
+            <h2 id="settings-access-title">Plany, urządzenia i aplikacja</h2>
+            <div className="settings-card settings-menu">
+              {planPicker && <div className="settings-plan-picker">{planPicker}</div>}
+              <SettingsRow label={settingsTitles.access} note="Połącz urządzenie, odzyskaj dostęp lub wyloguj się" icon="devices"
+                target="access" onClick={() => onNavigate("access")} />
+              <SettingsRow label={settingsTitles.app} note={onboarding.installAvailable ? "Motyw i dodawanie do ekranu głównego" : "Motyw jasny lub ciemny"} icon="settings"
+                target="app" onClick={() => onNavigate("app")} />
+            </div>
+          </section>
+          {member.isAdmin && <section className="settings-admin" aria-labelledby="settings-admin-title">
+            <div className="settings-admin-header">
+              <Icon name="shield" size={19} />
+              <div><h2 id="settings-admin-title">Zarządzanie grupą</h2><p>Zmiany dotyczą całej grupy „{group.name}”.</p></div>
+            </div>
+            <div className="settings-card settings-menu">
+              <SettingsRow label={settingsTitles.members} note="Zarządzaj dostępem i rolami uczestników" icon="group"
+                target="members" onClick={() => onNavigate("members")} />
+              <SettingsRow label={settingsTitles.groupPlan} note="Zmień harmonogram lub zacznij plan od początku" icon="book"
+                target="groupPlan" onClick={() => onNavigate("groupPlan")} />
+            </div>
+          </section>}
+        </div> : <>
+          <button type="button" className="link-button settings-back" onClick={back}>
+            <Icon name="left" size={17} /> {parent === "access" ? "Wróć do dostępu i urządzeń" : "Wróć do ustawień"}
+          </button>
+          <h2 className="settings-detail-title" tabIndex={-1}>{settingsTitles[page]}</h2>
+        </>}
+        {/* Keep the loaded reminder state and any in-flight auto-save while navigating inside settings. */}
+        <div hidden={page !== "reminders"}>
+          <NotificationSettings credentials={credentials} onSummaryChange={setReminderSummary} />
+        </div>
+        {page === "plan" && <section className="settings-card" aria-label="Harmonogram grupy">
+          <dl className="settings-plan-dates">
+            <Setting label="Rozpoczęcie" value={formatPolishDate(group.planDays[0]?.date ?? group.startDate, "shortYear")} />
+            <Setting label="Zakończenie" value={formatPolishDate(group.planDays.at(-1)?.date ?? group.startDate, "shortYear")} />
+            <Setting label="Dni czytania grupy" value={formatFrequency(group.frequency)} />
+          </dl>
+          <div className="plan-download">
+            <button type="button" className="small-button" onClick={() => downloadPlanCsv(group)}>Pobierz plan CSV</button>
+          </div>
+        </section>}
+        {page === "days" && <>
+          <p className="settings-intro">Wybierz dni dla swojego harmonogramu w tym planie.</p>
+          <PersonalTempoSettings group={group} member={member} credentials={credentials} onSaved={onReplace}
+            disabled={savingProgress} startEditing onCancel={back} />
+        </>}
+        {page === "access" && <div className="settings-detail-stack">
+          <div className="settings-card settings-menu">
+            <SettingsRow label="Otwórz ten plan na innym urządzeniu" note="Ten plan i Twój postęp na drugim telefonie lub komputerze" icon="devices"
+              target="transfer" onClick={() => onNavigate("transfer")} />
+            {onProfileSync && <SettingsRow label="Synchronizuj wszystkie moje plany" note="Ta sama lista zapisanych planów na obu urządzeniach" icon="refresh"
+              onClick={onProfileSync} />}
+            <SettingsRow label="Jak odzyskać dostęp?" note="Wróć do swojego profilu i postępu" icon="shield"
+              target="recovery" onClick={() => onNavigate("recovery")} />
+          </div>
+          <div className="settings-card settings-menu">
+            <SettingsRow label={settingsTitles.logout} note="Tylko na tym urządzeniu" icon="logout" target="logout" danger onClick={() => onNavigate("logout")} />
+          </div>
+        </div>}
+        {page === "transfer" && <SettingsTransfer credentials={credentials} groupName={group.name} />}
+        {page === "recovery" && <GroupAccessSettings group={group} member={member} />}
+        {page === "logout" && <section className="settings-card logout-confirm">
+          <p>Wylogujesz się z planu „{group.name}” na tym urządzeniu. Możesz wrócić przez link od administratora grupy lub połączenie z innym urządzeniem. Samo imię nie przywróci dostępu.</p>
+          {member.isAdmin && !group.members.some(person => person.isAdmin && person.id !== member.id) &&
+            <p className="replacement-warning">Jesteś jedynym administratorem. Zanim się wylogujesz, wyznacz drugiego administratora lub połącz inne urządzenie.</p>}
+          <div className="access-actions">
+            <button type="button" className="logout-button" onClick={onLeave}>Wyloguj z tego urządzenia</button>
+            <button type="button" className="link-button" onClick={back}>Anuluj</button>
+          </div>
+        </section>}
+        {page === "app" && <section className="settings-card settings-app-options">
+          <div role="group" aria-labelledby="settings-theme-label">
+            <h3 id="settings-theme-label">Motyw</h3>
+            <div className="simple-segmented settings-theme-options">
+              <button type="button" className={theme === "light" ? "active" : ""} aria-pressed={theme === "light"} onClick={() => onThemeChange("light")}>
+                <Icon name="sun" size={17} /> Jasny
+              </button>
+              <button type="button" className={theme === "dark" ? "active" : ""} aria-pressed={theme === "dark"} onClick={() => onThemeChange("dark")}>
+                <Icon name="moon" size={17} /> Ciemny
+              </button>
+            </div>
+          </div>
+          {onboarding.installAvailable && <div>
+            <h3>Ekran główny</h3>
+            <button type="button" className="small-button" onClick={() => window.dispatchEvent(new Event("reading-install-request"))}>
+              Dodaj aplikację do ekranu głównego
+            </button>
+          </div>}
+        </section>}
+        {page === "members" && <GroupMembersSettings credentials={credentials} group={group} member={member}
+          onRemove={onRemove} onRoleChange={onRoleChange} busyMember={busyMember} />}
+        {page === "groupPlan" && <>
+          <p className="settings-intro">Zmiany dotyczą wszystkich osób w grupie „{group.name}”.</p>
+          <PlanReplacement group={group} credentials={credentials} disabled={savingProgress} onReplace={onReplace} />
+        </>}
+      </div>
+    </div>
+  );
+}
+
+function SettingsTransfer({ credentials, groupName }: { credentials: Credentials; groupName: string }) {
+  const [transfer, setTransfer] = useState<{ code: string; expiresAt: string } | null>(null);
   const [transferBusy, setTransferBusy] = useState(false);
   const [transferError, setTransferError] = useState("");
   const [copied, setCopied] = useState(false);
-  const [logoutConfirm, setLogoutConfirm] = useState(false);
 
   async function prepareTransfer() {
     setTransferBusy(true);
@@ -2897,109 +3149,34 @@ function SettingsView({
     }
   }
 
-  return (
-    <>
-      <PageTitle title="Ustawienia" />
-      {planPicker && <div className="settings-card settings-plan-picker">{planPicker}</div>}
-      <h2 className="settings-heading">Grupa</h2>
-      <section className="settings-card">
-        <Setting label="Grupa" value={group.name} />
-        <Setting label="Użytkownik" value={member.name} />
-      </section>
-      <h2 className="settings-heading">Plan</h2>
-      <section className="settings-card">
-        <Setting
-          label="Start"
-          value={formatPolishDate(startDate, "shortYear")}
-        />
-        <Setting
-          label="Koniec"
-          value={formatPolishDate(endDate, "shortYear")}
-        />
-        <Setting label="Dni czytania" value={frequency} />
-        <div className="plan-download">
-          <button type="button" className="small-button" onClick={() => downloadPlanCsv(group)}>Pobierz plan CSV</button>
-        </div>
-      </section>
-      <PersonalTempoSettings group={group} member={member} credentials={credentials} onSaved={onReplace} disabled={savingProgress} />
-      <PlanReplacement group={group} credentials={credentials} disabled={savingProgress} onReplace={onReplace} />
-      {onboarding.installAvailable &&
-        <section className="settings-card"><button type="button" className="small-button" onClick={() => window.dispatchEvent(new Event("reading-install-request"))}>
-          Dodaj aplikację do ekranu głównego
-        </button></section>}
-      <NotificationSettings credentials={credentials} />
-      <GroupAccessSettings group={group} member={member} />
-      <h2 className="settings-heading">Połącz inne urządzenie</h2>
-      <section className="settings-card transfer-card">
-        <p>
-          Utwórz jednorazowy kod, a następnie zeskanuj go na drugim urządzeniu.
-          Kod jest ważny przez 10 minut. Oba urządzenia zachowają dostęp do tego samego profilu.
-        </p>
-        {transferError && <div className="simple-alert">{transferError}</div>}
-        {transfer ? (
-          <div className="transfer-result">
-            <QrCode
-              value={createSessionTransferLink(transfer.code)}
-              label="Kod QR do połączenia urządzenia"
-            />
-            <strong>{transfer.code}</strong>
-            <span>
-              Ważny do{" "}
-              {new Intl.DateTimeFormat("pl-PL", {
-                hour: "2-digit",
-                minute: "2-digit",
-              }).format(new Date(transfer.expiresAt))}
-            </span>
-            <div className="transfer-actions">
-              <button
-                className="small-button"
-                onClick={async () => {
-                  await copyText(transfer.code);
-                  setCopied(true);
-                }}
-              >
-                <Icon name="copy" size={16} />
-                {copied ? "Skopiowano" : "Kopiuj kod"}
-              </button>
-              <button
-                className="small-button transfer-refresh"
-                disabled={transferBusy}
-                onClick={prepareTransfer}
-              >
-                {transferBusy ? "Tworzenie…" : "Utwórz nowy kod"}
-              </button>
-            </div>
-            <p className="transfer-help">
-              Zeskanuj kod QR drugim urządzeniem. Kod tekstowy pozostaje
-              awaryjną opcją.
-            </p>
-          </div>
-        ) : (
-          <button
-            className="main-button"
-            disabled={transferBusy}
-            onClick={prepareTransfer}
-          >
-            {transferBusy ? "Tworzenie…" : "Utwórz kod połączenia"}
+  return <section className="settings-card transfer-card">
+    <p>Utwórz jednorazowy kod dla planu „{groupName}”. Na drugim urządzeniu zeskanuj kod QR lub wpisz kod ręcznie. Kod jest ważny przez 10 minut. Na obu urządzeniach zobaczysz ten sam zapisany postęp.</p>
+    {transferError && <p className="simple-alert" role="alert">{transferError}</p>}
+    {transfer ? (
+      <div className="transfer-result">
+        <QrCode value={createSessionTransferLink(transfer.code)} label="Kod QR do połączenia urządzenia" />
+        <strong>{transfer.code}</strong>
+        <span>Ważny do {new Intl.DateTimeFormat("pl-PL", { hour: "2-digit", minute: "2-digit" }).format(new Date(transfer.expiresAt))}</span>
+        <div className="transfer-actions">
+          <button type="button" className="small-button" onClick={async () => {
+            try {
+              await copyText(transfer.code);
+              setCopied(true);
+            } catch {
+              setTransferError("Nie udało się skopiować kodu. Możesz wpisać go ręcznie.");
+            }
+          }}>
+            <Icon name="copy" size={16} /> {copied ? "Skopiowano" : "Kopiuj kod"}
           </button>
-        )}
-      </section>
-      <h2 className="settings-heading">Konto</h2>
-      <section className="settings-card">
-        {logoutConfirm ? <div className="logout-confirm" role="alert">
-          <p>Wylogujesz się z tego planu na bieżącym urządzeniu. Możesz wrócić przez link od administratora grupy lub połączenie z innym urządzeniem. Samo imię nie przywróci dostępu.</p>
-          {member.isAdmin && !group.members.some((person) => person.isAdmin && person.id !== member.id) &&
-            <p>Jesteś jedynym administratorem. Zanim się wylogujesz, wyznacz drugiego administratora lub połącz inne urządzenie.</p>}
-          <div className="access-actions">
-            <button className="logout-button" onClick={onLeave}>Wyloguj z tego urządzenia</button>
-            <button className="link-button" onClick={() => setLogoutConfirm(false)}>Anuluj</button>
-          </div>
-        </div> : <button className="logout-button" onClick={() => setLogoutConfirm(true)}>
-          <Icon name="logout" size={18} /> Wyloguj
-        </button>}
-      </section>
-    </>
-  );
+          <button type="button" className="small-button transfer-refresh" disabled={transferBusy} onClick={prepareTransfer}>
+            {transferBusy ? "Tworzenie…" : "Utwórz nowy kod"}
+          </button>
+        </div>
+      </div>
+    ) : <button type="button" className="main-button" disabled={transferBusy} onClick={prepareTransfer}>
+      {transferBusy ? "Tworzenie…" : "Utwórz kod połączenia"}
+    </button>}
+  </section>;
 }
 
 export function DayCard({
@@ -3277,8 +3454,8 @@ function ThemeToggle({
 function Setting({ label, value }: { label: string; value: string }) {
   return (
     <div className="setting-row">
-      <span>{label}</span>
-      <strong>{value}</strong>
+      <dt>{label}</dt>
+      <dd>{value}</dd>
     </div>
   );
 }
