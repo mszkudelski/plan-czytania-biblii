@@ -101,6 +101,7 @@ import type {
 } from "./types";
 
 type Tab = "today" | "plan" | "group" | "settings";
+type SettingsEntryPage = "overview" | "access";
 type Theme = "light" | "dark";
 type IconName =
   | "book"
@@ -281,11 +282,9 @@ export default function SimpleApp() {
   const [transferPurpose, setTransferPurpose] = useState<"recovery" | "pairing">(() => /^#restore=/i.test(window.location.hash) ? "recovery" : "pairing");
   const [savedPlans, setSavedPlans] = useState(loadSavedPlans);
   const [profileScreen, setProfileScreen] = useState<false | "start" | "settings">(false);
-  const [resumeSettings, setResumeSettings] = useState(false);
+  const [settingsEntry, setSettingsEntry] = useState<SettingsEntryPage | null>(null);
+  const clearSettingsEntry = useCallback(() => setSettingsEntry(null), []);
   const profileSync = useProfileSync(savedPlans, Boolean(profileScreen), setSavedPlans);
-  useEffect(() => {
-    if (resumeSettings) setResumeSettings(false);
-  }, [resumeSettings]);
   const [credentials, setCredentials] = useState<Credentials | null>(() => {
     const reminderPlan = new URLSearchParams(window.location.search).get("reading");
     const saved = !joinInvite && !transferCode &&
@@ -323,6 +322,7 @@ export default function SimpleApp() {
       setPlanEntry(null);
       setAccessView(null);
       setProfileScreen(false);
+      setSettingsEntry(null);
     }
     window.addEventListener("hashchange", readAccessLink);
     const syncSavedPlans = (event: StorageEvent) => {
@@ -494,6 +494,7 @@ export default function SimpleApp() {
   }
 
   function enter(groupData: Group, nextCredentials: Credentials, isNew = false) {
+    setSettingsEntry(null);
     setPlanHidden(nextCredentials.groupId, false);
     const previous = activeCredentials.current;
     if (previous && previous.groupId !== nextCredentials.groupId) {
@@ -509,7 +510,8 @@ export default function SimpleApp() {
     window.scrollTo(0, 0);
   }
 
-  function openSavedPlan(plan: SavedPlan) {
+  function openSavedPlan(plan: SavedPlan, settingsPage: SettingsEntryPage | null = null) {
+    setSettingsEntry(settingsPage);
     const next = plan.credentials;
     const previous = activeCredentials.current;
     if (previous && previous.groupId !== next.groupId) {
@@ -609,7 +611,7 @@ export default function SimpleApp() {
             onResolved={(snapshot, useShared) => finishProfileSync(snapshot, useShared, false)}
             onDisconnect={profileSync.disconnect}
             onBack={() => {
-              setResumeSettings(profileScreen === "settings");
+              setSettingsEntry(profileScreen === "settings" ? "access" : null);
               setProfileScreen(false);
             }}
             qr={code => <QrCode value={code} label="Kod QR do synchronizacji planów" />}
@@ -679,6 +681,8 @@ export default function SimpleApp() {
       />
     );
   } else if (group) {
+    const otherPlans = savedPlans.filter(plan => plan.credentials.groupId !== group.id);
+    const selectFromSettings = (plan: SavedPlan) => openSavedPlan(plan, "overview");
     content = (
       <Dashboard
         key={`${credentials.groupId}:${credentials.memberId}:${credentials.token}`}
@@ -692,12 +696,12 @@ export default function SimpleApp() {
         refreshing={refreshing}
         syncMessage={syncMessage}
         onRefresh={() => setRetry((current) => current + 1)}
-        planPicker={<PlanPicker {...planPickerProps} settingsRow />}
+        planPicker={<PlanPicker {...planPickerProps} onSelect={selectFromSettings} settingsRow />}
         onProfileSync={() => setProfileScreen("settings")}
-        resumeSettings={resumeSettings}
-        readingTitle={<ReadingPlanTitle name={group.name}
-          plans={savedPlans.filter(plan => plan.credentials.groupId !== group.id)}
-          onSelect={openSavedPlan} onOpen={profileSync.refresh} />}
+        initialSettingsPage={settingsEntry}
+        onSettingsEntry={clearSettingsEntry}
+        settingsPlanName={<PlanSwitcher name={group.name} plans={otherPlans} onSelect={selectFromSettings} onOpen={profileSync.refresh} />}
+        readingTitle={<ReadingPlanTitle name={group.name} plans={otherPlans} onSelect={openSavedPlan} onOpen={profileSync.refresh} />}
         onLeave={() => void disconnectPlan(true)}
       />
     );
@@ -906,12 +910,18 @@ function InstallApp() {
   );
 }
 
-export function ReadingPlanTitle({ name, plans, onSelect, onOpen }: {
+type PlanSwitcherProps = {
   name: string;
   plans: SavedPlan[];
   onSelect: (plan: SavedPlan) => void;
   onOpen: () => void;
-}) {
+};
+
+export function ReadingPlanTitle(props: PlanSwitcherProps) {
+  return props.plans.length ? <PlanSwitcher {...props} heading /> : <PageTitle title={props.name} />;
+}
+
+function PlanSwitcher({ name, plans, onSelect, onOpen, heading = false }: PlanSwitcherProps & { heading?: boolean }) {
   const [open, setOpen] = useState(false);
   const title = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -925,9 +935,10 @@ export function ReadingPlanTitle({ name, plans, onSelect, onOpen }: {
     return () => document.removeEventListener("pointerdown", closeOutside);
   }, [open]);
 
-  if (!plans.length) return <PageTitle title={name} />;
+  if (!plans.length) return <strong>{name}</strong>;
+  const Title = heading ? "h1" : "strong";
   return (
-    <div className="page-title reading-plan-title" ref={title}
+    <div className={heading ? "page-title reading-plan-title" : "settings-plan-switcher"} ref={title}
       onBlur={event => {
         if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
       }}
@@ -937,7 +948,7 @@ export function ReadingPlanTitle({ name, plans, onSelect, onOpen }: {
         setOpen(false);
         trigger.current?.focus();
       }}>
-      <h1>
+      <Title>
         <button type="button" className="reading-plan-trigger" ref={trigger}
           aria-expanded={open} aria-controls={open ? listId : undefined} aria-description="Zmień plan"
           onClick={() => {
@@ -946,7 +957,7 @@ export function ReadingPlanTitle({ name, plans, onSelect, onOpen }: {
           }}>
           {name}<Icon name="down" size={16} />
         </button>
-      </h1>
+      </Title>
       {open && (
         <ul className="reading-plan-options" id={listId} aria-label="Inne plany">
           {plans.map(plan => (
@@ -1918,7 +1929,9 @@ export function Dashboard({
   onLeave,
   planPicker,
   onProfileSync,
-  resumeSettings,
+  initialSettingsPage,
+  onSettingsEntry,
+  settingsPlanName,
   readingTitle,
 }: {
   credentials: Credentials;
@@ -1934,14 +1947,22 @@ export function Dashboard({
   onLeave: () => void;
   planPicker?: ReactNode;
   onProfileSync?: () => void;
-  resumeSettings?: boolean;
+  initialSettingsPage?: SettingsEntryPage | null;
+  onSettingsEntry?: () => void;
+  settingsPlanName?: ReactNode;
   readingTitle?: ReactNode;
 }) {
-  const [tab, updateTab] = useState<Tab>(resumeSettings ? "settings" : "today");
-  const [settingsPage, setSettingsPage] = useState<SettingsPage>(resumeSettings ? "access" : "overview");
+  const [tab, updateTab] = useState<Tab>(initialSettingsPage ? "settings" : "today");
+  const [settingsPage, setSettingsPage] = useState<SettingsPage>(initialSettingsPage ?? "overview");
   const [requestedReading, setRequestedReading] = useState<{ dayId: string }>();
   const planPosition = useRef({ top: 0, dayId: "" });
   const content = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (!initialSettingsPage) return;
+    const selector = initialSettingsPage === "overview" ? ".settings-sidebar h1" : ".settings-detail-title";
+    content.current?.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
+    onSettingsEntry?.();
+  }, [initialSettingsPage, onSettingsEntry]);
   function setTab(next: Tab) {
     if (next === "settings") setSettingsPage("overview");
     if (next === tab) return;
@@ -2153,6 +2174,7 @@ export function Dashboard({
             member={member}
             onLeave={onLeave}
             planPicker={planPicker}
+            planName={settingsPlanName}
             page={settingsPage}
             onNavigate={setSettingsPage}
             onRemove={remove}
@@ -2965,7 +2987,7 @@ function SettingsRow({ label, note, icon, target, onClick, dialog, disabled, dan
 }
 
 function SettingsView({
-  credentials, group, member, onLeave, planPicker, page: requestedPage, onNavigate, onRemove, onRoleChange, busyMember,
+  credentials, group, member, onLeave, planPicker, planName, page: requestedPage, onNavigate, onRemove, onRoleChange, busyMember,
   onProfileSync, theme, onThemeChange, savingProgress, onReplace,
 }: {
   credentials: Credentials;
@@ -2973,6 +2995,7 @@ function SettingsView({
   member: Member;
   onLeave: () => void;
   planPicker?: ReactNode;
+  planName?: ReactNode;
   page: SettingsPage;
   onNavigate: (page: SettingsPage) => void;
   onRemove: (person: Member) => void;
@@ -3016,7 +3039,7 @@ function SettingsView({
         <div className="settings-current-plan">
           <div className="settings-current-plan-info">
             <span className="settings-current-label"><Icon name="book" size={16} /> Aktualny plan</span>
-            <strong>{group.name}</strong>
+            {planName ?? <strong>{group.name}</strong>}
             <span>{member.name} <span aria-hidden="true">·</span> {member.isAdmin ? "Administrator" : "Uczestnik"}</span>
           </div>
           <button type="button" className="settings-plan-info-button" data-settings-target="plan" onClick={() => onNavigate("plan")}>

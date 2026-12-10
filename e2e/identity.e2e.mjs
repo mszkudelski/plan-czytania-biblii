@@ -349,6 +349,22 @@ for (const width of [320, 1100]) {
     await expect(picker.locator('[aria-current=true]')).toContainText(second.group.name);
     expect(await picker.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
     await picker.getByRole('button', { name: 'Zamknij', exact: true }).click();
+    const activePlan = page.locator('.settings-current-plan');
+    const settingsOptions = activePlan.getByRole('list', { name: 'Inne plany' });
+    await activePlan.getByRole('button', { name: second.group.name, exact: true }).click();
+    await expect(settingsOptions).toBeVisible();
+    expect(await settingsOptions.evaluate(element => {
+      const box = element.getBoundingClientRect();
+      return box.left >= 0 && box.right <= innerWidth && element.scrollWidth <= element.clientWidth;
+    })).toBe(true);
+    await settingsOptions.getByRole('button', { name: first.group.name, exact: true }).click();
+    await expect(activePlan.getByRole('button', { name: first.group.name, exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Ustawienia', exact: true })).toBeFocused();
+    expect((await browserCredentials(page)).memberId).toBe(firstMember.credentials.memberId);
+    await page.getByRole('button', { name: 'Moje plany', exact: true }).click();
+    await picker.getByRole('button', { name: second.group.name, exact: true }).click();
+    await expect(activePlan.getByRole('button', { name: second.group.name, exact: true })).toBeVisible();
+    expect((await browserCredentials(page)).memberId).toBe(secondMember.credentials.memberId);
     await tab(page, 'Czytaj').click();
     const switcher = heading(second).getByRole('button', { name: second.group.name, exact: true });
     const options = page.getByRole('list', { name: 'Inne plany' });
@@ -418,6 +434,8 @@ test('creates a plan while keeping the previous plan and its progress', async ({
   await page.getByRole('button', { name: 'Moje plany', exact: true }).click();
   await expect(picker.locator('[aria-current=true]')).toContainText(second.name);
   await picker.getByRole('button', { name: first.group.name, exact: true }).click();
+  await expect(page.locator('.settings-current-plan')).toContainText(first.group.name);
+  await tab(page, 'Czytaj').click();
   await expect(firstHeading).toBeVisible();
   await expect(reading(page, 'Rdz 1')).toHaveAttribute('aria-pressed', 'true');
 });

@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import SimpleApp, { Dashboard } from "./SimpleApp";
 import Onboarding from "./Onboarding";
-import { loadCredentials, saveCredentials } from "./lib/api";
+import { loadCredentials, rememberPlan, saveCredentials } from "./lib/api";
 import { saveCachedGroup } from "./lib/plan-cache";
 import type { Group } from "./types";
 import { createReadingStart } from "./lib/personal-schedule";
@@ -154,4 +154,40 @@ it("offers newly synchronized plans on a linked device without an active plan", 
     window.dispatchEvent(new StorageEvent("storage", { key: "reading-profile-link" }));
   });
   expect(button("Moje plany")).toBeTruthy();
+});
+
+it("keeps settings open when selecting an uncached plan and uses the new profile's permissions", async () => {
+  const first: Group = { id: "g", name: "Pierwszy plan", createdAt: today, startDate: today,
+    frequency: { kind: "daily", days: [] }, planDays: [], progress: {},
+    members: [{ id: "m", name: "Jan", color: "green", isAdmin: true }],
+  };
+  const otherCredentials = { groupId: "other", memberId: "guest", token: "test-other" };
+  const other: Group = { ...first, id: "other", name: "Drugi plan",
+    members: [{ id: "guest", name: "Anna", color: "blue", isAdmin: false }],
+  };
+  localStorage.setItem("plan-czytania-biblii-theme", "light");
+  vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
+  saveCredentials(credentials);
+  saveCachedGroup(first);
+  rememberPlan(credentials, first.name);
+  rememberPlan(otherCredentials, other.name);
+  let finishSwitch!: (response: Response) => void;
+  const loadingPlan = new Promise<Response>(resolve => { finishSwitch = resolve; });
+  vi.stubGlobal("fetch", vi.fn((_path: string, options: RequestInit) =>
+    JSON.parse(String(options.body)).groupId === other.id ? loadingPlan :
+      Promise.resolve(Response.json({ group: first, credentials }))));
+
+  await act(async () => root.render(<SimpleApp />));
+  await click(button("Ustawienia"));
+  expect(button("Osoby i uprawnienia")).toBeDefined();
+  await click(container.querySelector(".settings-plan-switcher button")!);
+  await click(button(other.name));
+  expect(container.querySelector(".simple-loader")?.textContent).toBe("Wczytywanie…");
+
+  await act(async () => finishSwitch(Response.json({ group: other, credentials: otherCredentials })));
+  expect(loadCredentials()).toEqual(otherCredentials);
+  expect(container.querySelector(".settings-current-plan-info")?.textContent).toContain("Drugi planAnna · Uczestnik");
+  expect(container.querySelector(".settings-sidebar h1")?.textContent).toBe("Ustawienia");
+  expect(document.activeElement).toBe(container.querySelector(".settings-sidebar h1"));
+  expect(button("Osoby i uprawnienia")).toBeUndefined();
 });

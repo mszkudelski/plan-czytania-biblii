@@ -61,6 +61,8 @@ test('pairs existing device profiles, resolves a conflicting member and synchron
 
     const phonePicker = await openPicker(phone);
     await phonePicker.getByRole('button', { name: first.group.name, exact: true }).click();
+    await expect(phone.locator('.settings-current-plan')).toContainText(first.group.name);
+    await tab(phone, 'Czytaj').click();
     await expect(phone.getByRole('heading', { name: first.group.name, exact: true })).toBeVisible();
     await expect(reading(phone, 'Rdz 1')).toHaveAttribute('aria-pressed', 'true');
     await expect(reading(phone, 'Mt 1')).toHaveAttribute('aria-pressed', 'false');
