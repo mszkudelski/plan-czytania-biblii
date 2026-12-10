@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.mjs';
-import { createPlan, openPlan, tab } from './helpers.mjs';
+import { createPlan, openPlan, tab, openSettings } from './helpers.mjs';
 test.use({ screenshot: 'off' });
 for (const width of [1280, 390]) {
   test('administrator can hide recovery help on this device without hiding another profile at width ' + width, async ({ page, request, browser }) => {
@@ -19,7 +19,7 @@ for (const width of [1280, 390]) {
     await expect(page.getByRole('button', { name: 'Zarządzaj profilem Anna E2E' })).toBeVisible();
     if (width === 390) await test.info().attach('group-help-admin-hidden', { body: await page.screenshot(), contentType: 'image/png' });
     await page.reload(); await tab(page, 'Grupa').click(); await expect(help).toHaveCount(0);
-    await tab(page, 'Ustawienia').click();
+    await openSettings(page, 'Dostęp i urządzenia', 'Jak odzyskać dostęp?');
     await expect(page.getByRole('region', { name: 'Odzyskiwanie dostępu', exact: true })).toBeVisible();
     const context = await browser.newContext({ baseURL: process.env.E2E_BASE_URL, viewport: { width, height: 844 }, serviceWorkers: 'block' });
     try {

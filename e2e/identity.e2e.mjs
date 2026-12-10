@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.mjs';
-import { createPlan, inputPlan, saveProgress, readGroup, expectSaved, reading, tab } from './helpers.mjs';
+import { createPlan, inputPlan, saveProgress, readGroup, expectSaved, reading, tab, openSettings } from './helpers.mjs';
 
 // Access links and legacy recovery codes grant access; keep them out of reports.
 test.use({ screenshot: 'off' });
@@ -68,8 +68,10 @@ test(`creating a ${source} plan explains group recovery without personal-code op
   test.info().annotations.push({ type: 'test-plan', description: group.id });
   await tab(page, 'Grupa').click();
   await expect(page.locator('.group-access-help')).toContainText('Jesteś jedynym administratorem');
-  await tab(page, 'Ustawienia').click();
+  await openSettings(page, 'Dostęp i urządzenia', 'Jak odzyskać dostęp?');
   await expect(page.getByRole('region', { name: 'Odzyskiwanie dostępu', exact: true })).toContainText('Nadaj rolę administratora');
+  await page.getByRole('button', { name: 'Wróć do dostępu i urządzeń', exact: true }).click();
+  await page.getByRole('button', { name: 'Otwórz ten plan na innym urządzeniu', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Utwórz kod połączenia', exact: true })).toBeEnabled();
   await noPersonalCodeOptions(page);
   await expect(page.locator('.access-hint')).toHaveCount(0);
@@ -122,7 +124,7 @@ for (const width of [1280, 390]) {
     await saveProgress(request, owner, 's0');
     await page.goto('/');
     await expect(page.getByRole('heading', { name: /^E2E /, exact: false })).toBeVisible();
-    await tab(page, 'Ustawienia').click();
+    await openSettings(page, 'Dostęp i urządzenia', 'Jak odzyskać dostęp?');
     const panel = page.getByRole('region', { name: 'Odzyskiwanie dostępu', exact: true });
     await expect(panel).toContainText('Anna E2E');
     await noPersonalCodeOptions(page);
@@ -131,12 +133,13 @@ for (const width of [1280, 390]) {
       const box = element.getBoundingClientRect();
       return box.left >= 0 && box.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth;
     })).toBe(true);
-    await page.getByRole('button', { name: 'Wyloguj', exact: true }).click();
+    await page.getByRole('button', { name: 'Wróć do dostępu i urządzeń', exact: true }).click();
+    await page.getByRole('button', { name: 'Wyloguj z tego planu', exact: true }).click();
     await expect(page.locator('.logout-confirm')).toContainText('Samo imię nie przywróci dostępu');
     await noPersonalCodeOptions(page);
     await page.locator('.logout-confirm').getByRole('button', { name: 'Anuluj', exact: true }).click();
     expect((await browserCredentials(page)).memberId).toBe(owner.credentials.memberId);
-    await page.getByRole('button', { name: 'Wyloguj', exact: true }).click();
+    await page.getByRole('button', { name: 'Wyloguj z tego planu', exact: true }).click();
     await page.getByRole('button', { name: 'Wyloguj z tego urządzenia', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Odzyskaj dostęp do mojego planu', exact: true })).toBeVisible();
     expect(await browserCredentials(page)).toBeNull();
@@ -168,7 +171,7 @@ for (const width of [1280, 390]) {
     expect((await browserCredentials(page)).token === recovered.token).toBe(true);
     await reading(page, 'Mt 1').click();
     await expectSaved(request, owner, ['s0', 's1']);
-    await tab(page, 'Ustawienia').click();
+    await openSettings(page, 'Dostęp i urządzenia', 'Jak odzyskać dostęp?');
     await expect(panel).toContainText('Anna E2E');
     await noPersonalCodeOptions(page);
     expect(codeRequests).toEqual([]);
@@ -206,7 +209,7 @@ test('existing personal codes stay hidden across settings, reload and logout', a
   expect(response.status()).toBe(201);
   const { code } = await response.json();
   await page.goto('/');
-  await tab(page, 'Ustawienia').click();
+  await openSettings(page, 'Dostęp i urządzenia', 'Jak odzyskać dostęp?');
   const panel = page.getByRole('region', { name: 'Odzyskiwanie dostępu', exact: true });
   await expect(panel).toContainText('Jesteś jedynym administratorem');
   await noPersonalCodeOptions(page);
@@ -219,7 +222,7 @@ test('existing personal codes stay hidden across settings, reload and logout', a
   expect(await page.evaluate(value => JSON.stringify({ ...localStorage, ...sessionStorage }).includes(value), code)).toBe(false);
   await saveProgress(request, owner, 's0');
   await expectSaved(request, owner, ['s0']);
-  await page.getByRole('button', { name: 'Wyloguj', exact: true }).click();
+  await openSettings(page, 'Dostęp i urządzenia', 'Wyloguj z tego planu');
   await noPersonalCodeOptions(page);
   await page.getByRole('button', { name: 'Wyloguj z tego urządzenia', exact: true }).click();
   await page.getByRole('button', { name: 'Odzyskaj dostęp do mojego planu', exact: true }).click();
@@ -369,8 +372,7 @@ for (const width of [320, 1100]) {
 
     await page.goto('/?' + new URLSearchParams({ reading: first.group.id, day: 'd0' }));
     await expect(heading(first)).toBeVisible();
-    await tab(page, 'Ustawienia').click();
-    await page.getByRole('button', { name: 'Wyloguj', exact: true }).click();
+    await openSettings(page, 'Dostęp i urządzenia', 'Wyloguj z tego planu');
     await page.getByRole('button', { name: 'Wyloguj z tego urządzenia', exact: true }).click();
     await expect(heading(second)).toBeVisible();
     await openPicker();

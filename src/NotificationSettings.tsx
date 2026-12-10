@@ -6,7 +6,10 @@ import { createReminderTimeSaver } from "./lib/reminder-time-save";
 import type { Credentials } from "./types";
 import NotificationTestControls, { notificationTestsAllowed } from "./NotificationTestControls";
 
-export default function NotificationSettings({ credentials }: { credentials: Credentials }) {
+export default function NotificationSettings({ credentials, onSummaryChange }: {
+  credentials: Credentials;
+  onSummaryChange: (summary: string) => void;
+}) {
   const [deviceId] = useState(reminderDeviceId);
   const [device, setDevice] = useState(notificationDevice);
   const [settings, setSettings] = useState<ReminderSettings>({
@@ -28,6 +31,14 @@ export default function NotificationSettings({ credentials }: { credentials: Cre
   const busy = operation !== null;
   const canSave = loaded && !!config?.publicKey && ready && !denied;
   const canTest = notificationTestsAllowed(config?.scheduled);
+
+  let summary = "Godzina i powiadomienia na tym urządzeniu";
+  if (device.needsInstall) summary = "Wymagają dodania aplikacji do ekranu głównego";
+  else if (!device.supported || (loaded && !config?.publicKey)) summary = "Niedostępne na tym urządzeniu";
+  else if (denied) summary = "Zablokowane na tym urządzeniu";
+  else if (loaded) summary = settings.enabled
+    ? `${config?.scheduled ? "Włączone" : "Zapisana godzina"} · ${savedTime}` : "Wyłączone na tym urządzeniu";
+  useEffect(() => onSummaryChange(summary), [summary, onSummaryChange]);
 
   function refreshDevice() { setDevice(notificationDevice()); }
 
@@ -141,12 +152,12 @@ export default function NotificationSettings({ credentials }: { credentials: Cre
           <li>W {device.browser === "chrome" ? "Chrome" : "Safari"} stuknij <strong>Udostępnij</strong> <svg className="notification-share" aria-label="kwadrat ze strzałką w górę" role="img" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M12 15V2m-4 4 4-4 4 4M7 9H4v12h16V9h-3" /></svg>. {device.browser === "safari" && "Jeśli przycisk jest schowany, otwórz menu „Więcej”."}</li>
           <li>Wybierz <strong>Dodaj do ekranu początkowego</strong> (lub „Dodaj do ekranu głównego”).</li>
           <li>Jeśli widzisz opcję <strong>Otwórz jako aplikację webową</strong>, włącz ją. Potem stuknij <strong>Dodaj</strong>.</li>
-          <li>Na ekranie głównym otwórz ikonę <strong>Plan czytania Biblii</strong> i wróć do <strong>Ustawienia → Powiadomienia o czytaniu</strong>.</li>
+          <li>Na ekranie głównym otwórz ikonę <strong>Plan czytania Biblii</strong> i wróć do <strong>Ustawienia → Przypomnienia</strong>.</li>
         </ol>
         {device.browser === "other" && <p>Nie widzisz tych opcji? Otwórz stronę w Safari.</p>}
         <details className="notification-help">
           <summary>Po instalacji nie widzę swojego planu</summary>
-          <p>W przeglądarce wybierz <strong>Ustawienia → Przeniesienie sesji</strong> i utwórz kod. W aplikacji wybierz <strong>„Mam już plan na innym urządzeniu → przenieś sesję”</strong> i wpisz kod.</p>
+          <p>W przeglądarce wybierz <strong>Ustawienia → Dostęp i urządzenia → Otwórz ten plan na innym urządzeniu</strong> i utwórz kod. W aplikacji wybierz <strong>„Mam dostęp na innym urządzeniu”</strong> i wpisz kod.</p>
         </details>
       </details>
     </>;
@@ -191,14 +202,11 @@ export default function NotificationSettings({ credentials }: { credentials: Cre
     </>;
   }
 
-  return <>
-    <h2 className="settings-heading">Powiadomienia o czytaniu</h2>
-    <section className="settings-card notification-card" aria-label="Powiadomienia o czytaniu" aria-busy={busy}>
+  return <section className="settings-card notification-card" aria-label="Powiadomienia o czytaniu" aria-busy={busy}>
       <div className="notification-current-step">{content}</div>
       {loaded && ready && config?.publicKey && error && <p className="simple-alert" role="alert">{error}</p>}
       {autoSaveFailed && !busy && <button className="small-button" onClick={() => changeTime(settings.time)}>Ponów zapis</button>}
       {settings.enabled && operation === "save" && <p className="notification-hint" role="status">Zapisywanie godziny…</p>}
       {loaded && ready && message && <p className="notification-feedback" role="status">{message}</p>}
-    </section>
-  </>;
+  </section>;
 }

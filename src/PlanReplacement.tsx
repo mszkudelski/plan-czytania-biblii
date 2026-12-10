@@ -26,6 +26,7 @@ export default function PlanReplacement({ group, credentials, disabled, onReplac
     return () => clearTimeout(timeout);
   }, [group.planRestore?.expiresAt, group.planRevision]);
   const canRestore = planRestoreAvailable(group.planRestore, clock);
+  const restoring = canRestore && confirmRestore;
   const [csv, setCsv] = useState("");
   const [fileName, setFileName] = useState("");
   const [startDate, setStartDate] = useState(group.startDate);
@@ -98,13 +99,19 @@ export default function PlanReplacement({ group, credentials, disabled, onReplac
   return <section className="settings-card plan-replacement">
     {success && <p role="status">{success}</p>}
     {error && !open && <p className="simple-alert" role="alert">{error}</p>}
-    {canRestore && <div className="plan-restore">
+    {!restoring && restartDate === null && !open && <div className="plan-operation">
+      <div><h3>Nowy harmonogram czytań</h3><p>Przed podmianą sprawdzisz, ile postępu uda się przenieść.</p></div>
+      <button type="button" className="small-button" disabled={locked} onClick={() => {
+        reset(); setConfirmRestore(false); setSuccess(""); setOpen(true);
+      }}>Podmień plan</button>
+    </div>}
+    {canRestore && !open && restartDate === null && <div className="plan-operation plan-restore">
       <h3>Poprzedni plan i postęp</h3>
       <p>Możesz przywrócić plan i zaznaczenia całej grupy ze stanu sprzed ostatniej zmiany planu.</p>
       <p>Dostępne do <strong>{new Date(group.planRestore!.expiresAt).toLocaleString("pl-PL", {
         dateStyle: "long", timeStyle: "short",
       })}</strong> — przez 7 dni od zmiany planu.</p>
-      {confirmRestore ? <div role="group" aria-label="Potwierdź przywrócenie planu">
+      {restoring ? <div role="group" aria-label="Potwierdź przywrócenie planu">
         <p className="replacement-warning">Przywrócenie zastąpi aktualny plan i postęp całej grupy stanem sprzed ostatniej zmiany. Późniejsze zaznaczenia zostaną cofnięte. Skład grupy i uprawnienia pozostaną aktualne. Tej operacji nie można cofnąć.</p>
         <div className="access-actions replacement-actions">
           <button type="button" className="main-button" disabled={locked} onClick={restore}>{busy ? "Przywracanie…" : "Przywróć plan i postęp grupy"}</button>
@@ -114,9 +121,7 @@ export default function PlanReplacement({ group, credentials, disabled, onReplac
         setOpen(false); setRestartDate(null); reset(); setSuccess(""); setConfirmRestore(true);
       }}>Przywróć poprzedni plan</button>}
     </div>}
-    {restartDate === null && (!open ? <button type="button" className="small-button" disabled={locked} onClick={() => {
-      reset(); setRestartDate(null); setConfirmRestore(false); setSuccess(""); setOpen(true);
-    }}>Podmień plan</button> : <form onSubmit={submit}>
+    {open && <form onSubmit={submit}>
       <div className="replacement-intro">
         <h3>Podmień plan dla całej grupy</h3>
         <p>Zachowamy postęp wszystkich osób dla fragmentów, które znajdziemy w nowym planie.</p>
@@ -189,10 +194,13 @@ export default function PlanReplacement({ group, credentials, disabled, onReplac
           <button type="button" className="link-button" onClick={() => { reset(); setOpen(false); }}>Anuluj</button>
         </div>
       </fieldset>
-    </form>)}
-    {!open && !confirmRestore && (restartDate === null ? <button type="button" className="small-button" disabled={locked} onClick={() => {
-      setOpen(false); setConfirmRestore(false); reset(); setSuccess(""); setRestartDate(todayIso());
-    }}>Zresetuj plan</button> : <form onSubmit={restart} aria-label="Reset planu grupy">
+    </form>}
+    {!open && !restoring && (restartDate === null ? <div className="plan-operation plan-operation-danger">
+      <div><h3>Czytanie od początku</h3><p>Te same czytania, z wyzerowaniem postępu całej grupy.</p></div>
+      <button type="button" className="small-button" disabled={locked} onClick={() => {
+        setConfirmRestore(false); reset(); setSuccess(""); setRestartDate(todayIso());
+      }}>Zresetuj plan</button>
+    </div> : <form onSubmit={restart} aria-label="Reset planu grupy">
       <h3>Zacznij plan od początku</h3>
       <p className="replacement-warning">Reset wyzeruje postęp wszystkich uczestników i ich indywidualne harmonogramy. Te same czytania zostaną rozpisane od nowej daty według dni czytania grupy.</p>
       <p>Przez 7 dni możesz przywrócić poprzedni plan i postęp. Reset zastąpi dotychczasową kopię.</p>
@@ -201,7 +209,7 @@ export default function PlanReplacement({ group, credentials, disabled, onReplac
           <input type="date" value={restartDate} required onChange={event => setRestartDate(event.target.value)} />
         </label>
         <div className="access-actions replacement-actions">
-          <button type="submit" className="main-button" disabled={!isPlanDate(restartDate)}>{busy ? "Resetowanie…" : "Zresetuj plan dla całej grupy"}</button>
+          <button type="submit" className="main-button plan-reset-confirm" disabled={!isPlanDate(restartDate)}>{busy ? "Resetowanie…" : "Zresetuj plan dla całej grupy"}</button>
           <button type="button" className="link-button" onClick={() => { setRestartDate(null); setError(""); }}>Anuluj reset</button>
         </div>
       </fieldset>

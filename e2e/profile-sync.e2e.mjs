@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.mjs';
-import { createPlan, expectSaved, openPlan, reading, saveProgress, tab } from './helpers.mjs';
+import { createPlan, expectSaved, openPlan, reading, saveProgress, tab, openSettings } from './helpers.mjs';
 
 test.use({ screenshot: 'off' });
 
@@ -25,8 +25,7 @@ async function openPicker(page) {
 }
 
 async function openSync(page) {
-  const picker = await openPicker(page);
-  await picker.getByRole('button', { name: 'Synchronizacja planów', exact: true }).click();
+  await openSettings(page, 'Dostęp i urządzenia', 'Synchronizuj wszystkie moje plany');
   await expect(page.getByRole('heading', { name: 'Synchronizacja planów', exact: true })).toBeVisible();
 }
 
@@ -68,6 +67,7 @@ test('pairs existing device profiles, resolves a conflicting member and synchron
     await expectSaved(request, previous, ['s1']);
 
     await page.getByRole('button', { name: 'Zamknij', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Dostęp i urządzenia', exact: true })).toBeVisible();
     const desktopPicker = await openPicker(page);
     await expect(desktopPicker.getByRole('button', { name: phoneOnly.group.name, exact: true })).toBeVisible();
     await desktopPicker.getByRole('button', { name: 'Zamknij', exact: true }).click();

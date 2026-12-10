@@ -23,7 +23,11 @@ beforeEach(() => {
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
 });
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
-function button(label: string) { return [...container.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent?.trim() === label || b.getAttribute("aria-label") === label)!; }
+function button(label: string) {
+  return [...container.querySelectorAll<HTMLButtonElement>("button")].find(b =>
+    b.textContent?.trim() === label || b.getAttribute("aria-label") === label ||
+    document.getElementById(b.getAttribute("aria-labelledby") ?? "")?.textContent === label)!;
+}
 async function click(element: HTMLElement) { expect(element).toBeTruthy(); await act(async () => element.click()); }
 async function render(choice: "beginning" | "group") {
   const group: Group = { id: "g", name: "Test", createdAt: today, startDate: "2026-10-24",
@@ -121,7 +125,8 @@ it("finishes disabling the active plan's device reminder before removing the act
 
   await act(async () => root.render(<SimpleApp />));
   await click(button("Ustawienia"));
-  await click(button("Wyloguj"));
+  await click(button("Dostęp i urządzenia"));
+  await click(button("Wyloguj z tego planu"));
   await click(button("Wyloguj z tego urządzenia"));
   expect(fetchMock).toHaveBeenCalledWith("/api/groups/g/notifications", expect.objectContaining({
     method: "POST",

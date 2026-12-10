@@ -44,15 +44,16 @@ for (const width of [1280, 390, 320]) {
       const second = await other.newPage(); await second.goto('/');
       await second.evaluate(({ key, credentials }) => localStorage.setItem(key, JSON.stringify(credentials)), { key: credentialsKey, credentials: session.credentials });
       await second.reload(); await tab(second, 'Ustawienia').click();
-      await expect(second.getByRole('button', { name: /Moje dni czytania/ })).toContainText('Pn · Śr · Pt');
+      await expect(second.getByRole('button', { name: /Moje dni czytania/ })).toContainText('Poniedziałek, środa i piątek');
       await second.getByRole('button', { name: /Moje dni czytania/ }).click();
       await second.getByRole('button', { name: '1 dzień', exact: true }).click();
       await second.getByRole('button', { name: 'Zapisz', exact: true }).click();
       await expect(second.getByRole('status').filter({ hasText: 'Zapisano dni czytania.' })).toBeVisible();
       await page.reload(); await tab(page, 'Ustawienia').click();
-      await expect(page.getByRole('button', { name: /Moje dni czytania/ })).toContainText('So');
+      await expect(page.getByRole('button', { name: /Moje dni czytania/ })).toContainText('Sobota');
       const stale = await request.post(`/api/groups/${session.group.id}/personal-tempo`, { data: { ...session.credentials, days: [1,2], expectedVersion: 1, expectedPlanRevision: '', timeZone: 'UTC' } });
       expect(stale.status()).toBe(409);
+      await page.getByRole('button', { name: 'Moje dni czytania', exact: true }).click();
       await page.getByRole('button', { name: 'Anuluj oczekującą zmianę', exact: true }).click();
       await expect(page.getByRole('status').filter({ hasText: 'Anulowano oczekującą zmianę.' })).toBeVisible();
       await tab(page, 'Plan').click(); await expect(page.locator('.plan-day-row')).toHaveCount(3);
