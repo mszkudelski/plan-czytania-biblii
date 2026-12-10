@@ -177,9 +177,10 @@ for (const width of [1280, 390]) {
       await expect(device.locator('.member-row')).toHaveCount(3);
       await expect(device.getByRole('button', { name: /Zarządzaj profilem/ })).toHaveCount(0);
       await device.reload();
-      await expect(device.getByRole('heading', { name: /^E2E /, exact: false })).toBeVisible();
+      await expect(device.locator('.member-row')).toHaveCount(3);
       expect((await browserCredentials(device)).memberId).toBe(member.credentials.memberId);
       expect(new URL(device.url()).hash).toBe('');
+      await tab(device, 'Czytaj').click();
       await reading(device, 'Mt 1').click();
       await expectSaved(request, member, ['s0', 's1']);
     } finally { await fresh.close(); }

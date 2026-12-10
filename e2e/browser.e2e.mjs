@@ -37,6 +37,25 @@ test('standard reading is optimistic, saves to backend and survives reload', asy
   expect(analyticsRequests).toEqual([]);
 });
 
+test('tab URLs survive reload and follow browser history', async ({ page, request }) => {
+  const session = await createPlan(request, 'tab-navigation');
+  await openPlan(page, session);
+
+  for (const [label, slug] of [['Plan', 'plan'], ['Grupa', 'grupa'], ['Ustawienia', 'ustawienia'], ['Czytaj', 'czytaj']]) {
+    await tab(page, label).click();
+    await expect(page).toHaveURL(url => url.searchParams.get('tab') === slug);
+    await page.reload();
+    await expect(tab(page, label)).toHaveAttribute('aria-current', 'page');
+  }
+
+  await tab(page, 'Plan').click();
+  await tab(page, 'Grupa').click();
+  await page.goBack();
+  await expect(page.locator('.plan-day-row').first()).toBeVisible();
+  await page.goForward();
+  await expect(page.getByLabel('Postęp grupy')).toBeVisible();
+});
+
 test('rapid toggles and an independent click persist the final intent', async ({ page, request }) => {
   const session = await createPlan(request, 'rapid');
   await openPlan(page, session);

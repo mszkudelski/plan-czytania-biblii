@@ -101,6 +101,24 @@ import type {
 } from "./types";
 
 type Tab = "today" | "plan" | "group" | "settings";
+const tabSlugs: Record<Tab, string> = {
+  today: "czytaj",
+  plan: "plan",
+  group: "grupa",
+  settings: "ustawienia",
+};
+
+function readTab(): Tab {
+  const slug = new URLSearchParams(window.location.search).get("tab");
+  return (Object.keys(tabSlugs) as Tab[]).find(tab => tabSlugs[tab] === slug) ?? "today";
+}
+
+function writeTab(tab: Tab, mode: "pushState" | "replaceState") {
+  const url = new URL(window.location.href);
+  url.searchParams.set("tab", tabSlugs[tab]);
+  if (url.href !== window.location.href) window.history[mode](window.history.state, "", url);
+}
+
 type SettingsEntryPage = "overview" | "access";
 type Theme = "light" | "dark";
 type IconName =
@@ -485,12 +503,13 @@ export default function SimpleApp() {
     if (url.href !== window.location.href) window.history.replaceState(null, "", url);
   }
 
-  function dismissAccess(clearReading = false) {
+  function dismissAccess(clearReading = false, nextTab: Tab = "today") {
     setAccessView(null);
     setPlanEntry(null);
     setJoinInvite(null);
     setTransferCode(null);
     clearAccessLink(clearReading);
+    if (readTab() !== nextTab) writeTab(nextTab, "replaceState");
   }
 
   function enter(groupData: Group, nextCredentials: Credentials, isNew = false) {
@@ -526,7 +545,7 @@ export default function SimpleApp() {
     setSyncMessage("");
     setError("");
     saveActiveCredentials(next, plan.name);
-    dismissAccess(true);
+    dismissAccess(true, settingsPage ? "settings" : "today");
     window.scrollTo(0, 0);
   }
 
@@ -1952,7 +1971,7 @@ export function Dashboard({
   settingsPlanName?: ReactNode;
   readingTitle?: ReactNode;
 }) {
-  const [tab, updateTab] = useState<Tab>(initialSettingsPage ? "settings" : "today");
+  const [tab, updateTab] = useState<Tab>(readTab);
   const [settingsPage, setSettingsPage] = useState<SettingsPage>(initialSettingsPage ?? "overview");
   const [requestedReading, setRequestedReading] = useState<{ dayId: string }>();
   const planPosition = useRef({ top: 0, dayId: "" });
@@ -1963,12 +1982,24 @@ export function Dashboard({
     content.current?.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
     onSettingsEntry?.();
   }, [initialSettingsPage, onSettingsEntry]);
-  function setTab(next: Tab) {
+  const selectTab = useCallback((next: Tab) => {
     if (next === "settings") setSettingsPage("overview");
     if (next === tab) return;
     if (tab === "plan") planPosition.current.top = window.scrollY;
     updateTab(next);
+  }, [tab]);
+  function setTab(next: Tab) {
+    writeTab(next, next === tab ? "replaceState" : "pushState");
+    selectTab(next);
   }
+  useEffect(() => {
+    function restoreTab() {
+      const next = readTab();
+      if (next !== tab) selectTab(next);
+    }
+    window.addEventListener("popstate", restoreTab);
+    return () => window.removeEventListener("popstate", restoreTab);
+  }, [tab, selectTab]);
   useLayoutEffect(() => {
     if (tab === "plan") {
       const row = Array.from(content.current?.querySelectorAll<HTMLButtonElement>(".plan-day-row") ?? [])
@@ -2154,10 +2185,10 @@ export function Dashboard({
         </div>
         {tab === "plan" && (
           <PlanView group={visibleGroup} member={member} onIncludeSkipped={includeSkipped} onOpenReading={dayId => {
-            planPosition.current = { top: window.scrollY, dayId };
+            planPosition.current.dayId = dayId;
             const projected = readingGroup.planDays.find(day => day.segments.some(segment => segment.personalSource?.dayId === dayId));
             setRequestedReading({ dayId: projected?.id ?? dayId });
-            updateTab("today");
+            setTab("today");
           }} />
         )}
         {tab === "group" && (
@@ -3422,6 +3453,7 @@ function TabButton({
   return (
     <button
       className={active === item.id ? "active" : ""}
+      aria-current={active === item.id ? "page" : undefined}
       onClick={() => setTab(item.id)}
     >
       <Icon name={item.icon} size={18} />
