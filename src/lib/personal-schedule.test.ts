@@ -1,3 +1,4 @@
+import { activityStats, participation } from "./participation";
 import { describe, expect, it } from "vitest";
 import type { Group } from "../types";
 import { createReadingStart, readingStartDate, groupStartDay, initialRecoveryStart, personalGroup } from "./personal-schedule";
@@ -87,4 +88,21 @@ describe("personal late-join schedule", () => {
     const restored = restoreGroupPlan(replaced, "r1", "r2");
     expect(personalGroup(restored, "m").planDays.map(day => day.segments[0].label)).toEqual(["Rdz 3", "Rdz 4"]);
   });
+});
+
+it("distinguishes partial marks today from early completion and respects a local day boundary", () => {
+  const group = fixture();
+  const time = "2026-10-29T23:30:00Z";
+  group.chapterProgress = { m: { s2: [0] } };
+  group.chapterCompletedAt = { m: { s2: { 0: time } } };
+  group.progress.owner.s2 = "2026-10-26T12:00Z";
+  expect(participation(group, "m", today, "Europe/Warsaw")).toMatchObject({ status: "W trakcie", last: today });
+  expect(participation(group, "m", today, "America/Los_Angeles").last).toBe("2026-10-29");
+  expect(participation(group, "owner", today)).toMatchObject({ status: "Przeczytane", last: "2026-10-26" });
+  group.chapterCompletedAt.m.s2[0] = today + "T12:00Z";
+  expect(activityStats(group, today).map(([,n]) => n)).toEqual([2,1,2,0,0]);
+  group.progress.owner = {};
+  expect(activityStats(group, today).map(([,n]) => n)).toEqual([2,1,1,0,1]);
+  group.progress.owner.s0 = "2026-10-23T12:00Z";
+  expect(activityStats(group, today).map(([,n]) => n)).toEqual([2,1,1,1,0]);
 });

@@ -2418,3 +2418,89 @@ body:has(.notification-card) .install-app-card { display: none; }
 .reading-plan-options button:focus-visible {
   background: var(--subtle);
 }
+
+/* Develop comparisons and reading milestones */
+.ux-switch {
+  cursor: pointer; min-width: 44px; height: 40px; border: 1px solid var(--green);
+  color: var(--green); font-size: .68rem; font-weight: 700; border-radius: 9px;
+  background: var(--soft-green);
+}
+.ux-panel {
+  width: min(94vw, 480px); max-height: 90dvh; padding: 22px; background: var(--paper);
+  color: var(--ink); border: 1px solid var(--border); border-radius: 18px;
+}
+.ux-panel::backdrop { background: rgb(10 25 15 / .45); }
+.ux-panel label, .ux-line, .ux-actions {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+}
+.ux-panel label {
+  cursor: pointer; font-size: .85rem; padding: 13px 0; border-top: 1px solid var(--border);
+}
+.ux-panel input { flex-shrink: 0; width: 23px; height: 23px; accent-color: var(--green-button); }
+.ux-panel small, .ux-box small {
+  display: block; color: var(--muted); font-weight: 400; font-size: .76rem; margin-top: 4px; line-height: 1.5;
+}
+.ux-actions { flex-wrap: wrap; justify-content: flex-start; }
+.ux-panel .ux-actions { margin-bottom: 14px; }
+.ux-panel .small-button, .ux-box .small-button { height: auto; min-height: 44px; padding: 9px 12px; }
+.ux-panel h2, .ux-box h2, .ux-community h2, .ux-reading-title h2 {
+  margin: 0; font-size: 1.12rem; line-height: 1.3; letter-spacing: -.025em;
+}
+.ux-box, .ux-note {
+  padding: 18px; border: 1px solid var(--border); background: var(--paper);
+  border-radius: 15px; margin-bottom: 16px; overflow-wrap: anywhere;
+}
+.ux-box p, .ux-panel p, .ux-community p, .ux-note {
+  color: var(--muted); font-size: .81rem; line-height: 1.55; margin: 7px 0 14px;
+}
+.ux-note { padding: 12px 16px; color: var(--ink); }
+.ux-box .link-button, .ux-note .link-button, .ux-return-link.link-button {
+  min-height: 44px; margin: 0; padding: 8px 0; text-align: left;
+}
+.ux-note .link-button { display: block; margin-bottom: -8px; }
+.ux-links button {
+  display: block; cursor: pointer; width: 100%; color: var(--green); font-weight: 600; background: transparent;
+  text-align: left; min-height: 46px; padding: 12px 0; font-size: .87rem; border: none; border-top: 1px solid var(--border);
+}
+.ux-links button span { float: right; font-size: 1rem; }
+.ux-links button:hover { text-decoration: underline; }
+.ux-links button:disabled { opacity: .6; cursor: wait; }
+.ux-security { padding: 0 17px; }
+.ux-security[open] { padding-bottom: 16px; }
+.ux-security summary { cursor: pointer; font-weight: 600; font-size: .82rem; padding: 15px 0; color: var(--green); }
+.ux-security label { display: flex; gap: 9px; font-size: .82rem; align-items: center; cursor: pointer; min-height: 44px; }
+.ux-security input { flex-shrink: 0; width: 20px; height: 20px; accent-color: var(--green-button); }
+.ux-admin dl { display: grid; grid-template-columns: repeat(auto-fit,minmax(120px, 1fr)); gap: 6px; margin: 16px 0 12px; }
+.ux-admin dl div { display: flex; flex-direction: column-reverse; gap: 2px; padding: 12px; background: var(--soft-green); border-radius: 10px; }
+.ux-admin dt { font-size: .74rem; }
+.ux-admin dd { margin: 0; font-size: 1.4rem; font-weight: 600; color: var(--green); }
+.ux-community .member-row { grid-template-columns: 35px minmax(0, 1fr) auto; gap: 11px; }
+.ux-community b { font-size: .73rem; font-weight: 500; text-align: right; max-width: 8em; }
+.ux-community b[data-done=true] { color: var(--success); background: var(--success-soft); border-radius: 18px; padding: 6px 9px; }
+.ux-community .member-row strong { font-size: .86rem; }
+.ux-focus .page-title { margin-bottom: 14px; }
+.ux-focus .page-title h1 { font-size: 1.08rem; color: var(--muted); }
+.ux-reading-title { margin: 0 0 14px; }
+.ux-reading-title h2 { font-size: 1.37rem; }
+.ux-reading-title span { flex-shrink: 0; color: var(--green); font-size: .84rem; }
+.ux-focus .reading-summary { margin-top: 22px; }
+.ux-focus .reading-stat { min-height: 90px; padding: 10px; }
+.ux-focus .reading-progress-donut { width: 68px; height: 68px; }
+.ux-focus .reading-progress-donut strong { font-size: .9rem; }
+.ux-focus .reading-balance > strong:not(.reading-on-track) { font-size: 1.4rem; }
+.ux-focus .reading-card-head [aria-label="Postęp wybranego czytania"] { display: none; }
+.ux-done, .ux-finish { background: var(--soft-green); color: var(--green); }
+.ux-done p, .ux-finish p { color: var(--ink); }
+.ux-finish h2 { margin-top: 8px; font-size: 1.5rem; }
+@media (max-width: 440px) {
+  .simple-header:has(.ux-switch) .header-tools { gap: 5px; }
+  .simple-header:has(.ux-switch) .header-tools > .simple-avatar { display: none; }
+  .simple-header:has(.ux-switch) .simple-brand b { font-size: .74rem; }
+  .ux-admin dl div:first-child { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: space-between; }
+}
+@media (max-width: 500px) {
+  .ux-panel { padding: 16px; }
+  .ux-panel label { padding: 9px 0; }
+  .ux-panel .small-button { flex: 1; padding: 7px; }
+  .ux-panel .ux-actions { margin-bottom: 8px; }
+}

@@ -20,6 +20,7 @@ import {
   localGetGroup,
   localJoinGroup,
   localIncludeSkippedReadings,
+  localResumeWithGroup,
   localRemoveMember,
   localRecoveryCodeStatus,
   localRedeemRecoveryCode,
@@ -65,6 +66,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     credentials: "same-origin",
     headers: {
       "content-type": "application/json",
+      ...(import.meta.env.VITE_UX_DEV ? { "x-reading-zone": Intl.DateTimeFormat().resolvedOptions().timeZone } : {}),
       ...options?.headers,
     },
   });
@@ -396,5 +398,20 @@ export async function includeSkippedReadings(credentials: Credentials) {
 export function savePersonalTempo(credentials: Credentials, days: number[] | null, expectedVersion: number, expectedPlanRevision: string, timeZone: string) {
   return request<Group>(`/groups/${credentials.groupId}/personal-tempo`, {
     method: "POST", body: JSON.stringify({ ...credentials, days, expectedVersion, expectedPlanRevision, timeZone }),
+  });
+}
+
+export function resumeAtGroup(credentials: Credentials, expectedPlanRevision: string, today: string) {
+  if (useLocalOnly()) return Promise.resolve(localResumeWithGroup(credentials, expectedPlanRevision, today));
+  return request<Group>(`/groups/${credentials.groupId}/resume`, {
+    method: "POST", body: JSON.stringify({ ...credentials, expectedPlanRevision, today,
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+  });
+}
+
+export function refreshMembers(credentials: Credentials) {
+  if (import.meta.env.VITE_DEPLOY_CONTEXT !== "branch-deploy" || useLocalOnly()) return getGroup(credentials.groupId);
+  return request<Group>(`/groups/${credentials.groupId}/view`, {
+    method: "POST", body: JSON.stringify(credentials),
   });
 }

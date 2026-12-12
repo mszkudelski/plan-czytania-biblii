@@ -98,3 +98,53 @@ it("serializes competing cadence writes and never overwrites the winner", async 
   const actual = await (await call(`/groups/${session.group.id}`)).json() as Group;
   expect(actual.members[0].personalTempo).toEqual(winner.members[0].personalTempo);
 });
+
+it("resumes only the authenticated profile, retaining chapters and rejecting stale dates and revisions", async () => {
+  const { credentials, group } = await fixture();
+  const base = `/groups/${group.id}`;
+  const day = (delta: number) => new Date(Date.now() + delta * 86400000).toISOString().slice(0, 10);
+  const planDays = days(["Rdz 1", "Mt 1–3", "Ps 1"]).map((d,i) => ({ ...d, date: day(i-2) }));
+  const saved = await call(base + "/plan", { ...credentials, planDays, startDate: day(-2), frequency, expectedRevision: "" });
+  const plan = await saved.json() as Group;
+  const [first, second] = plan.planDays.map(d => d.segments[0].id);
+  await call(base + "/progress", { ...credentials, segmentId: first, completed: true });
+  await call(base + "/progress", { ...credentials, segmentId: second, completed: true, indices: [1] });
+  const input = { ...credentials, today: day(0), timeZone: "UTC", expectedPlanRevision: plan.planRevision };
+  for (const [changes, status] of [[{ token: "wrong" }, 401], [{ today: day(-1) }, 409],
+    [{ expectedPlanRevision: "old" }, 409], [{ timeZone: "invalid" }, 400]] as const) {
+    expect((await call(base + "/resume", { ...input, ...changes })).status).toBe(status);
+  }
+  const resumed = await (await call(base + "/resume", input)).json() as Group;
+  expect(resumed.members[0].readingStart?.skippedSegmentIds).toEqual([second]);
+  expect(resumed.progress[credentials.memberId][first]).toBeTruthy();
+  expect(resumed.chapterProgress?.[credentials.memberId][second]).toEqual([1]);
+  const restored = await (await call(base + "/include-skipped", credentials)).json() as Group;
+  expect(restored.members[0].readingStart?.skippedSegmentIds).toEqual([]);
+  expect(restored.chapterProgress).toEqual(resumed.chapterProgress);
+});
+
+it("develop limits invitations, sessions and writes to the authenticated viewer", async () => {
+  const { credentials, group } = await fixture();
+  const base = `/groups/${group.id}`;
+  const dev = async (path: string, value?: unknown) => handler(new Request("https://example.com/api" + path,
+    value ? { method: "POST", body: JSON.stringify(value) } : {}), { deploy: { context: "branch-deploy" } } as Context);
+  await dev(base + "/progress", { ...credentials, completed: true, segmentId: "s0" });
+  expect(((await (await dev(base)).json()) as Group).progress).toEqual({});
+  const join = await dev(base + "/join", { inviteToken: credentials.inviteToken, name: "Test", memberId: credentials.memberId });
+  const guest = await join.json() as { credentials: Credentials; group: Group };
+  expect(guest.group.progress[credentials.memberId]).toBeUndefined();
+  expect(guest.group.members[0].dailySummary?.percent).toBeGreaterThan(0);
+  expect((await dev(base + "/view", { ...guest.credentials, memberId: credentials.memberId })).status).toBe(401);
+  for (const path of [base + "/progress", base + "/view", "/session", base + "/include-skipped"]) {
+    const response = await dev(path, { ...guest.credentials, segmentId: "s0", completed: true });
+    expect(response.status).toBe(200);
+    const result = await response.json() as Group & { group?: Group };
+    const visible = result.group ?? result;
+    expect(Object.keys(visible.progress)).toEqual([guest.credentials.memberId]);
+    expect(visible.chapterCompletedAt?.[credentials.memberId]).toBeUndefined();
+    expect(visible.members[0].readingStart).toBeUndefined();
+  }
+  const admin = await (await dev(base + "/view", credentials)).json() as Group;
+  expect(admin.progress[guest.credentials.memberId].s0).toBeTruthy();
+  expect(admin.progress[credentials.memberId].s0).toBeTruthy();
+});

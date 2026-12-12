@@ -1,3 +1,8 @@
+import { UxContext, useSwitches, useUx } from "./UxSwitches";
+import { AccessChecklist, AdminOverview, Community, type Shortcut } from "./GroupOverview";
+import { PlanFinish, ReturnChoices, StageNote } from "./ReadingStages";
+import { getRecoveryEstimate } from "./lib/reading-home";
+import { refreshMembers, resumeAtGroup } from "./lib/api";
 import ProfileSyncSetup from "./ProfileSyncSetup";
 import { setPlanHidden, useProfileSync } from "./useProfileSync";
 import type { ProfileSnapshot } from "./lib/profile-sync";
@@ -719,6 +724,8 @@ export default function SimpleApp() {
         onRefresh={() => setRetry((current) => current + 1)}
         planPicker={<PlanPicker {...planPickerProps} onSelect={selectFromSettings} settingsRow />}
         onProfileSync={() => setProfileScreen("settings")}
+        profileLinked={profileSync.linked}
+        onPlanEntry={setPlanEntry}
         initialSettingsPage={settingsEntry}
         onSettingsEntry={clearSettingsEntry}
         settingsPlanName={<PlanSwitcher name={group.name} plans={otherPlans} onSelect={selectFromSettings} onOpen={profileSync.refresh} />}
@@ -1237,6 +1244,7 @@ function JoinSetup({
           <strong>{invitedGroup.name}</strong><span>{formatFrequency(invitedGroup.frequency)}</span>
           <p>{firstDate < today ? "Pierwsze czytanie" : "Zaczynamy"} <time dateTime={firstDate}>{formatPolishDate(firstDate, "shortYear")}</time>.</p>
         </section>}
+        {import.meta.env.VITE_UX_DEV && <p className="setup-description">Grupa zobaczy Twój dzienny status i procent planu. Administrator widzi również szczegóły postępu.</p>}
         <p className="setup-description">
           {hasCurrentPlan
             ? "Nowy plan znajdziesz w Ustawieniach, w sekcji Moje plany. Każdy plan ma osobny postęp."
@@ -1978,6 +1986,7 @@ export function Dashboard({
   onLeave,
   planPicker,
   onProfileSync,
+  profileLinked, onPlanEntry,
   initialSettingsPage,
   onSettingsEntry,
   settingsPlanName,
@@ -1996,11 +2005,14 @@ export function Dashboard({
   onLeave: () => void;
   planPicker?: ReactNode;
   onProfileSync?: () => void;
+  profileLinked?: boolean;
+  onPlanEntry?: (entry: "join" | "create") => void;
   initialSettingsPage?: SettingsEntryPage | null;
   onSettingsEntry?: () => void;
   settingsPlanName?: ReactNode;
   readingTitle?: ReactNode;
 }) {
+  const { values, controls } = useSwitches(group);
   const [tab, updateTab] = useState<Tab>(readTab);
   const [settingsPage, setSettingsPage] = useState<SettingsPage>(initialSettingsPage ?? "overview");
   const [requestedReading, setRequestedReading] = useState<{ dayId: string }>();
@@ -2081,7 +2093,7 @@ export function Dashboard({
     if (!showingMembers) return;
     let cancelled = false;
     const requestRevision = progressQueue.revision;
-    getGroup(credentials.groupId)
+    refreshMembers(credentials)
       .then((groupData) => {
         if (cancelled) return;
         const hasAccess = groupData.members.some(
@@ -2095,7 +2107,7 @@ export function Dashboard({
       })
       .catch(() => undefined);
     return () => { cancelled = true; };
-  }, [credentials.groupId, credentials.memberId, progressQueue, setGroup, showingMembers]);
+  }, [credentials.groupId, credentials.memberId, progressQueue, setGroup, showingMembers, today]);
 
   const member = visibleGroup.members.find((item) => item.id === credentials.memberId);
   if (!member) return null;
@@ -2138,6 +2150,20 @@ export function Dashboard({
     setGroup(progressQueue.replaceGroup(next, requestRevision));
   }
 
+  function shortcut(page: Shortcut) {
+    setTab("settings");
+    setSettingsPage(page);
+    window.scrollTo(0, 0);
+  }
+  async function resume() {
+    await progressQueue.waitForSegments(visibleGroup.planDays.flatMap(day => day.segments.map(s => s.id)));
+    const revision = progressQueue.revision;
+    const updated = await resumeAtGroup(credentials, visibleGroup.planRevision ?? "", today);
+    setRequestedReading(undefined);
+    setGroup(progressQueue.replaceGroup(updated, revision));
+  }
+  const access = values.safety && member.isAdmin && <AccessChecklist group={visibleGroup} member={member}
+    open={shortcut} sync={onProfileSync} linked={profileLinked} invite={() => setInviteOpen(true)} />;
   const tabs: Array<{ id: Tab; label: string; icon: IconName }> = [
     { id: "today", label: "Czytaj", icon: "book" },
     { id: "plan", label: "Plan", icon: "plan" },
@@ -2146,7 +2172,7 @@ export function Dashboard({
   ];
 
   return (
-    <div className="simple-app">
+    <UxContext.Provider value={values}><div className="simple-app">
       <header className="simple-header">
         <Brand />
         <nav className="desktop-tabs">
@@ -2155,6 +2181,7 @@ export function Dashboard({
           ))}
         </nav>
         <div className="header-tools">
+          {controls}
           <button
             type="button"
             className="refresh-button"
@@ -2176,6 +2203,7 @@ export function Dashboard({
       <main ref={content} className={`simple-content ${tab === "today" ? "reading-home-content" : ""}`}>
         {syncMessage && <div className="sync-status" role="status" aria-label="Stan połączenia">{syncMessage}</div>}
         {progressError && <p className="progress-error" role="alert">{progressError}</p>}
+        {tab === "today" && access}
         <div hidden={tab !== "today"}>
           <TodayView
             key={`${group.id}:${member.id}:${today}:${visibleGroup.planRevision ?? ""}:${member.readingStart?.skippedSegmentIds.length ?? 0}:${member.personalTempo?.version ?? 0}`}
@@ -2186,6 +2214,8 @@ export function Dashboard({
             active={tab === "today"}
             requestedReading={requestedReading}
             readingTitle={readingTitle}
+            actions={{ resume, reminders: () => shortcut("reminders"), history: () => setTab("plan"),
+              create: () => onPlanEntry?.("create"), join: () => onPlanEntry?.("join") }}
             member={member}
             onToggle={toggle}
             onError={setProgressError}
@@ -2204,7 +2234,7 @@ export function Dashboard({
           <GroupView
             group={visibleGroup}
             member={member}
-            onInvite={() => setInviteOpen(true)}
+            onInvite={() => setInviteOpen(true)} open={shortcut} access={access}
           />
         )}
         {tab === "settings" && (
@@ -2242,7 +2272,7 @@ export function Dashboard({
           onCredentialsChange={onCredentialsChange}
         />
       )}
-    </div>
+    </div></UxContext.Provider>
   );
 }
 
@@ -2257,8 +2287,9 @@ export function TodayView({
   onWaitForSegments,
   savingProgress = false,
   requestedReading,
-  readingTitle,
+  readingTitle, actions,
 }: {
+  actions?: { resume: () => Promise<void>; reminders: () => void; history: () => void; create: () => void; join: () => void };
   group: Group;
   credentials: Credentials;
   promptReady: boolean;
@@ -2271,6 +2302,7 @@ export function TodayView({
   requestedReading?: { dayId: string };
   readingTitle?: ReactNode;
 }) {
+  const flags = useUx();
   const [recoveryDetailsOpen, setRecoveryDetailsOpen] = useState(false);
   const recoveryTrigger = useRef<HTMLButtonElement>(null);
   const today = todayIso();
@@ -2625,7 +2657,7 @@ export function TodayView({
   }
   function changeRecovery(start: string) {
     startupPositionSettled.current = true;
-    if (start && !canStartRecovery(week.overdueReadings)) return;
+    if (start && !canStartRecovery(week.overdueReadings) && !(flags.comeback && week.overdueReadings)) return;
     if (finalWrite.current) return;
     hadRecoverySession.current = Boolean(start && week.overdueReadings > 0);
     if (start) localStorage.setItem(recoveryDayKey, today);
@@ -2654,7 +2686,8 @@ export function TodayView({
     setRecoveryStart(start);
   }
   const showRecoveryControl = canStartRecovery(week.overdueReadings) || recoveryActive;
-  const previewPortions = recoveryStart ? recoveryPortions : showRecoveryControl
+  const showChoices = Boolean(flags.comeback && actions && week.overdueReadings > 0 && !home.planComplete);
+  const previewPortions = recoveryStart ? recoveryPortions : showRecoveryControl || showChoices
     ? projectRecoveryPortions(group, member.id, today, readChapters, getNextDay(group, member.id)?.id ?? "", undefined, chapterMarks)
     : [];
   const showReading = Boolean(displayedDay);
@@ -2663,7 +2696,8 @@ export function TodayView({
   const portionTotal = (splitChapters ? visibleChapters.length : displayedDay?.segments.length ?? 0) + (displayedExtra ? 1 : 0);
   const portionDone = (splitChapters ? visibleChapters.filter(chapter => chapter.completed).length
     : displayedDay?.segments.filter(segment => displayedProgress[segment.id]).length ?? 0) + (extraComplete ? 1 : 0);
-  const nextUnread = group.planDays.findIndex(day => day.id === getNextDay(group, member.id)?.id);
+  const nextDay = getNextDay(group, member.id);
+  const nextUnread = group.planDays.findIndex(day => day.id === nextDay?.id);
   const recoveryReturnDayId = recoveryHomeDayId.current ?? recoveryPortions.find(portion =>
     !isReadingDateComplete(portion.day, progress, portion, readChapters, chapterMarks))?.day.id ?? currentPortion?.day.id;
   const returnIndex = useRecoveryView
@@ -2697,10 +2731,7 @@ export function TodayView({
     recoveryTrigger.current?.focus();
   }
   const dayWord = (count: number) => count === 1 ? "dzień" : "dni";
-
-  return (
-    <div className="reading-home">
-      {readingTitle ?? <PageTitle title={group.name} />}
+  const summary = (
       <section className="reading-summary" aria-label="Podsumowanie planu">
         <div className="reading-stat">
           <div className="reading-progress-donut" role="progressbar" aria-label="Postęp całego planu"
@@ -2720,22 +2751,55 @@ export function TodayView({
                 <span>Do przodu</span><strong data-testid="ahead-readings">{week.aheadReadings}</strong><span>{dayWord(week.aheadReadings)}</span>
               </> : <strong className="reading-on-track">{home.notStarted && !home.planComplete ? "Przed startem" : "Na bieżąco"}</strong>}
           </div>
-          {showRecoveryControl && !home.planComplete && <button ref={recoveryTrigger} type="button" className="link-button reading-recovery-link"
+          {showRecoveryControl && (!showChoices || recoveryActive) && !home.planComplete && <button ref={recoveryTrigger} type="button" className="link-button reading-recovery-link"
             disabled={Boolean(finalReadingId)}
             onClick={() => recoveryStart ? changeRecovery("") : setRecoveryDetailsOpen(true)}>
             {recoveryStart ? "Wyłącz nadrabianie" : "Nadrabianie"}
           </button>}
         </div>
       </section>
+  );
+  const nextRecovery = flags.daily && useRecoveryView && recoveryActive ? recoveryPortions.find(item =>
+    !isReadingDateComplete(item.day, progress, item, readChapters, chapterMarks)) : undefined;
+  const nextDate = nextRecovery?.day.date ?? nextDay?.date;
+  const nextIndex = nextRecovery ? navigationDays.findIndex(d => d.id === nextRecovery.day.id) : nextUnread;
+  const done = flags.daily && portionCompleted && !home.planComplete && !savingProgress && !finalReadingId &&
+    displayedDay && (displayedDay.date === today || isRecoveryPortion || (displayedDay.date < today && nextDate && nextDate > displayedDay.date));
+  const portionTitle = displayedDay?.date === today ? "Twoje czytanie na dziś" :
+    displayedDay && displayedDay.date > today ? "Czytanie z wyprzedzeniem" : "Twoje czytanie";
+
+  return (
+    <div className={flags.focus ? "reading-home ux-focus" : "reading-home"}>
+      {readingTitle ?? <PageTitle title={group.name} />}
+      {!flags.focus && summary}
+      {showChoices && actions && <ReturnChoices group={group} member={member} today={today}
+        estimate={getRecoveryEstimate(previewPortions)?.date} active={recoveryActive}
+        disabled={savingProgress || !!finalReadingId || !promptReady}
+        change={recover => {
+          if (recover) { if (!recoveryActive) changeRecovery(today); else returnToReading(); }
+          else { changeRecovery(""); setSelectedIndex(Math.max(0, nextUnread)); }
+        }}
+        resume={async () => {
+          await actions.resume();
+          changeRecovery("");
+        }} />}
       {skippedSegmentIds(group, member.id).size > 0 && <p className="personal-start-notice">Czytasz od miejsca grupy. Wcześniejsze fragmenty są pominięte; możesz je włączyć w zakładce Plan. Procent dotyczy całego planu.</p>}
-      {home.planComplete ? (
+      {flags.finish && home.planComplete && actions ? <PlanFinish group={group} member={member} {...actions} /> : home.planComplete ? (
         <section className="reading-state is-finished" role="status"><Icon name="check" size={28} /><h2>{skippedSegmentIds(group, member.id).size ? "Twój zakres ukończony" : "Plan ukończony"}</h2></section>
       ) : home.notStarted ? (
         <section className="reading-state" role="status"><Icon name="book" size={28} /><div><h2>Plan jeszcze się nie rozpoczął</h2>
           <p>Pierwsze czytanie grupy przypada <time dateTime={home.startDate}>{formatPolishDate(home.startDate, "shortYear")}</time>. Możesz zacząć wcześniej.</p></div></section>
       ) : null}
+      {flags.timeline && actions && !home.planComplete && <StageNote group={group} member={member} today={today} reminders={actions.reminders} />}
+      {done && <section className="ux-box ux-done" role="status">
+        <h2>{displayedDay.date === today && (!nextDate || nextDate > today || isRecoveryPortion) ? "Na dziś gotowe" : "Porcja przeczytana"}</h2>
+        <p>Przeczytano {portionTotal} z {portionTotal}.{nextDate && ` Następna porcja — ${formatPolishDate(nextDate)}.`}</p>
+        {nextIndex >= 0 && nextIndex !== displayedIndex && <button className="small-button" onClick={() => selectDay(nextIndex)}>Czytaj dalej</button>}
+      </section>}
+      {flags.focus && displayedDay && !done && !home.planComplete && <div className="ux-line ux-reading-title">
+        <h2>{portionTitle}</h2><span>{portionDone} z {portionTotal}</span></div>}
       {showReading && displayedDay && <section className="reading-focus" aria-label="Wybrane czytanie" tabIndex={-1}>
-        <DayCard day={displayedDay} progress={displayedProgress} onToggle={toggleDisplayedSegment} restDay={home.restDay}
+        <DayCard day={displayedDay} progress={displayedProgress} onToggle={toggleDisplayedSegment} restDay={home.restDay && !flags.timeline}
           afterSchedule={home.scheduleEnded && !home.planComplete}
           chapters={displayedChapters} splitChapters={splitChapters}
           pendingReading={finalReadingId} disabled={Boolean(finalReadingId)}
@@ -2768,8 +2832,9 @@ export function TodayView({
         </div>
         <button type="button" aria-label="Następne" disabled={Boolean(finalReadingId) || displayedIndex >= navigationDays.length - 1} onClick={() => selectDay(displayedIndex + 1)}><Icon name="right" size={18} /></button>
       </nav>}
+      {flags.focus && summary}
       <RecoveryPrompt credentials={credentials} overdue={week.overdueReadings} enabled={recoveryActive || home.planComplete}
-        ready={promptReady} active={active} open={recoveryDetailsOpen} example={previewPortions[0]}
+        ready={promptReady} active={active && !showChoices} open={recoveryDetailsOpen} example={previewPortions[0]}
         onOpen={() => setRecoveryDetailsOpen(true)} onClose={closeRecoveryDetails} onEnable={() => changeRecovery(today)} />
     </div>
   );
@@ -2875,23 +2940,26 @@ function PlanView({
   );
 }
 
-function GroupView({ group, member, onInvite }: {
+function GroupView({ group, member, onInvite, open, access }: {
+  open: (target: Shortcut) => void; access: ReactNode;
   group: Group;
   member: Member;
   onInvite: () => void;
 }) {
   const today = todayIso();
+  const flags = useUx();
   const beforeStart = today < firstGroupReadingDate(group);
   const count = group.members.length;
   const people = count === 1 ? "osoba" : new Intl.PluralRules("pl-PL").select(count) === "few" ? "osoby" : "osób";
-  const ranking = group.members
+  const ranking = flags.community ? [] : group.members
     .map((person) => ({
       ...person,
-      metrics: getMemberMetrics(group, person.id, today),
+      metrics: person.dailySummary ? { ...getMemberMetrics(group, person.id, today),
+        progressPercent: person.dailySummary.percent, paceDays: 0 } : getMemberMetrics(group, person.id, today),
     }))
     .sort(
       (a, b) =>
-        b.metrics.paceDays - a.metrics.paceDays ||
+        (member.isAdmin || !group.members.some(m => m.dailySummary) ? b.metrics.paceDays - a.metrics.paceDays : 0) ||
         b.metrics.progressPercent - a.metrics.progressPercent,
     );
 
@@ -2908,6 +2976,9 @@ function GroupView({ group, member, onInvite }: {
           ) : undefined
         }
       />
+      {flags.admin && member.isAdmin && <AdminOverview group={group} member={member} today={today} open={open} />}
+      {access}
+      {flags.community ? <Community group={group} member={member} today={today} /> :
       <section className="simple-list" aria-label="Postęp grupy">
         {ranking.map((person, index) => (
           <div className="member-row" key={person.id}>
@@ -2931,12 +3002,12 @@ function GroupView({ group, member, onInvite }: {
               <b
                 className={`pace-${getPaceTone(person.metrics.paceDays)}`}
               >
-                {formatMemberPace(person.metrics, beforeStart)}
+                {person.dailySummary ? person.dailySummary.status : formatMemberPace(person.metrics, beforeStart)}
               </b>
             </div>
           </div>
         ))}
-      </section>
+      </section>}
     </>
   );
 }

@@ -1,4 +1,4 @@
-import { createReadingStart } from "./personal-schedule";
+import { createReadingStart, resumeWithGroup } from "./personal-schedule";
 import { applyChapterProgress } from "./chapter-progress";
 import { resetGroupPlan, replaceGroupPlan, restoreGroupPlan, planRestoreAvailable, type SavedPlan, type PlanReplacementInput, type PlanResetInput } from "./plan-replacement";
 import { DEFAULT_RECOVERY_PROMPT, recoveryPromptPreference, type RecoveryPromptPreference, type RecoveryPromptAction } from "./recovery-prompt";
@@ -379,6 +379,15 @@ export function localIncludeSkippedReadings(credentials: Credentials): Group {
   const all = loadAll();
   const group = all[credentials.groupId];
   group.members.find(member => member.id === credentials.memberId)!.readingStart = { skippedSegmentIds: [] };
+  saveAll(all);
+  return publicGroup(group);
+}
+
+export function localResumeWithGroup(credentials: Credentials, revision: string, today: string) {
+  requireLocalMember(credentials);
+  const all = loadAll(), group = all[credentials.groupId];
+  if ((group.planRevision ?? "") !== revision) throw new Error("Plan się zmienił. Odśwież dane.");
+  group.members.find(m => m.id === credentials.memberId)!.readingStart = resumeWithGroup(group, credentials.memberId, today);
   saveAll(all);
   return publicGroup(group);
 }

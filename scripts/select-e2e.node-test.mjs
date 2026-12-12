@@ -37,7 +37,7 @@ test('profile sync changes keep pairing and cleanup coverage', () => {
   }
 });
 test('shared files, unknown files, selector and config changes run all', () => {
-  for (const file of ['src/lib/reading-parts.ts', 'src/lib/reading-parts.test.ts']) {
+  for (const file of ['src/lib/reading-parts.ts', 'src/lib/reading-parts.test.ts', 'src/UxSwitches.tsx', 'src/GroupOverview.tsx', 'src/ReadingStages.tsx', 'src/lib/participation.ts']) {
     assert.equal(select([file]).mode, 'all', file);
     assert.deepEqual(select([file]).files, available, file);
   }

@@ -10,6 +10,8 @@ const access = ['backend.e2e.mjs', 'browser.e2e.mjs', 'identity.e2e.mjs', 'membe
 // Explicit allowlist: shared app/API/storage/configuration and unknown files run all.
 // Keep cross-feature consumers here, even when they import a module indirectly.
 // chapter-progress, reading-parts, progress-log, optimistic-progress, personal-schedule and personal-tempo are shared: full-suite fallback.
+// UxSwitches, GroupOverview, ReadingStages and participation share the dashboard
+// and authenticated API responses. Keep them on the full-suite fallback.
 const rules = [
   { paths: ["src/PlanReplacement.tsx", "src/lib/plan-replacement.ts", "src/lib/plan-export.ts"], tests: [...reading, ...access, ...notifications, "plan-replacement.e2e.mjs"] },
   { paths: ['src/NotificationSettings.tsx', 'src/NotificationTestControls.tsx', 'src/ReminderPrompt.tsx', 'src/lib/notifications.ts', 'src/lib/push-client.ts', 'src/lib/install.ts', 'src/lib/reminder-time-save.ts', 'netlify/functions/_shared/notifications.ts', 'netlify/functions/reading-reminders.mts'], tests: notifications },

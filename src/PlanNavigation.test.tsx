@@ -201,3 +201,111 @@ it("offers the title dropdown only when another plan is available", async () => 
   expect(onSelect).toHaveBeenCalledWith(other);
   expect(trigger.getAttribute("aria-expanded")).toBe("false");
 });
+
+function comparisonGroup(admin = true): Group {
+  return { id: "g", name: "E2E UX", analyticsDisabled: true, createdAt: today, startDate: today,
+    frequency: { kind: "daily", days: [0,1,2,3,4,5,6] },
+    members: [{ id: "m", name: "Adam", isAdmin: admin, color: "blue" }], progress: { m: {} },
+    planDays: [today, "2026-10-31"].map((date, index) => ({ id: "d"+index, index, date, title: "",
+      segments: [{ id: "s"+index, label: "Rdz "+(index+1), section: "ST" }] })) };
+}
+
+async function renderComparison(group: Group, entry = vi.fn()) {
+  await act(async () => root.render(<Onboarding credentials={credentials} group={group} ready>
+    <Dashboard credentials={credentials} group={group} setGroup={vi.fn()} onCredentialsChange={vi.fn()}
+      theme="light" onThemeChange={vi.fn()} promptReady refreshing={false} syncMessage=""
+      onRefresh={vi.fn()} onLeave={vi.fn()} onPlanEntry={entry} onProfileSync={vi.fn()} />
+  </Onboarding>));
+}
+
+it("limits switches to development or explicitly selected synthetic plans", async () => {
+  window.history.replaceState({}, "", "/?ux=test");
+  await renderComparison({ ...comparisonGroup(), analyticsDisabled: false });
+  expect(container.querySelector(".ux-switch")).toBeNull();
+  expect(container.querySelector(".ux-focus")).toBeNull();
+});
+
+it("switches each experience locally without changing the displayed reading, progress or admin role", async () => {
+  window.history.replaceState({}, "", "/?ux=test");
+  const group = comparisonGroup();
+  localStorage.setItem("reading-dev-ux-v1", "broken");
+  await renderComparison(group);
+  const controls = container.querySelectorAll<HTMLInputElement>('.ux-panel [role="switch"]');
+  expect(controls).toHaveLength(8);
+  expect([...controls].every(c => c.checked)).toBe(true);
+  expect(container.querySelector(".ux-note")?.textContent).toContain("Zaczynamy");
+  await click(container.querySelector(".ux-security input")!);
+  expect(container.querySelector(".ux-security summary")?.textContent).toContain("Potwierdzono");
+  await click(button("Następne"));
+  await click(controls[0]);
+  expect(container.querySelector(".ux-focus")).toBeNull();
+  expect(container.querySelector(".reading-focus time")?.getAttribute("datetime")).toBe("2026-10-31");
+  expect(JSON.parse(localStorage.getItem("reading-dev-ux-v1")!).focus).toBe(false);
+  await click(button("Grupa"));
+  expect(container.querySelector(".ux-admin")).toBeTruthy();
+  expect(container.querySelector(".rank-number")).toBeNull();
+  await click(controls[2]);
+  expect(container.querySelector(".rank-number")).toBeTruthy();
+  expect(container.querySelector(".ux-admin")).toBeTruthy();
+  await click(controls[3]);
+  expect(container.querySelector(".ux-admin")).toBeNull();
+  await click(button("Przed · wyłącz wszystkie"));
+  expect([...controls].every(c => !c.checked)).toBe(true);
+  await click(button("Po · włącz wszystkie"));
+  expect([...controls].every(c => c.checked)).toBe(true);
+  expect(group.progress.m).toEqual({});
+  expect(group.members[0].isAdmin).toBe(true);
+});
+
+it("shows a daily finish until explicit navigation, then a summary with history and a new plan", async () => {
+  window.history.replaceState({}, "", "/?ux=test");
+  const group = comparisonGroup(false), entry = vi.fn();
+  await renderComparison(group, entry);
+  await renderComparison({ ...group, progress: { m: { s0: today } } }, entry);
+  expect(container.querySelector(".ux-done")?.textContent).toContain("Na dziś gotowe");
+  expect(container.querySelector(".reading-focus time")?.getAttribute("datetime")).toBe(today);
+  await click(button("Czytaj dalej"));
+  expect(container.querySelector(".reading-focus time")?.getAttribute("datetime")).toBe("2026-10-31");
+  await renderComparison({ ...group, progress: { m: { s0: today, s1: today } } }, entry);
+  expect(container.querySelector(".ux-finish")?.textContent).toContain("2 z 2");
+  await click(button("Utwórz nowy plan")); expect(entry).toHaveBeenCalledWith("create");
+  await click(button("Dołącz do planu")); expect(entry).toHaveBeenCalledWith("join");
+  await click(button("Historia czytań"));
+  expect(container.querySelector(".plan-days")).toBeTruthy();
+  await click(button("Grupa"));
+  expect(container.querySelector(".ux-community")).toBeTruthy();
+  expect(container.querySelector(".ux-admin, .ux-security")).toBeNull();
+});
+
+it("lets a returning participant cancel skipping and resume at the earliest gap", async () => {
+  window.history.replaceState({}, "", "/?ux=test");
+  const group = comparisonGroup(false);
+  group.planDays[0].date = group.startDate = "2026-09-30";
+  await renderComparison(group);
+  const section = () => container.querySelector(".ux-comeback")!;
+  expect(section().textContent).toContain("Dobrze, że wracasz");
+  await click(section().querySelectorAll("button")[2]);
+  expect(button("Potwierdź pominięcie")).toBeTruthy();
+  await click(button("Anuluj"));
+  await click(section().querySelectorAll("button")[0]);
+  expect(section()).toBeNull();
+  expect(container.querySelector(".reading-focus time")?.getAttribute("datetime")).toBe(group.startDate);
+  expect(group.members[0].readingStart).toBeUndefined();
+  expect(group.progress.m).toEqual({});
+});
+
+it.each([
+  ["2026-11-06","2026-11-07","przypomnieć"],
+  [today,"2026-11-01","Zaczynamy"],
+  ["2026-10-28",today,"Ostatni dzień"],
+  ["2026-10-28","2026-11-02","Kolejne czytanie"],
+])("shows a date-specific hint on the schedule %s to %s", async (start, end, hint) => {
+  window.history.replaceState({}, "", "/?ux=test");
+  const group = comparisonGroup(false);
+  group.planDays[0].date = group.startDate = start;
+  group.planDays[1].date = end;
+  await renderComparison(group);
+  expect(container.querySelector(".ux-note")?.textContent).toContain(hint);
+  await click(container.querySelector('[aria-label="Etapy planu"]')!);
+  expect(container.querySelector(".ux-note")).toBeNull();
+});

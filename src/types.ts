@@ -25,6 +25,7 @@ export type PlanDay = {
 export type PersonalTempo = { version: number; planRevision: string; changes: Array<{ days: number[]; effectiveFrom: string }> };
 
 export type Member = {
+  dailySummary?: { date: string; status: string; percent: number };
   id: string;
   name: string;
   color: string;

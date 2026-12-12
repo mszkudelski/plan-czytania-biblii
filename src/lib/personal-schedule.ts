@@ -50,3 +50,16 @@ export function initialRecoveryStart(storage: Pick<Storage, "getItem" | "setItem
   if (start) storage.setItem(key, start);
   return start;
 }
+
+// Skip only outstanding source fragments, never completed work. Existing
+// partial chapter marks stay attached to their fragment and can be reopened.
+export function resumeWithGroup(group: Group, memberId: string, today: string) {
+  const previous = skippedSegmentIds(group, memberId);
+  if (!groupStartDay(group, today)) throw new Error("Harmonogram grupy już się zakończył.");
+  const progress = group.progress[memberId] ?? {};
+  for (const day of group.planDays) {
+    if (day.date >= today) continue;
+    for (const segment of day.segments) if (!progress[segment.id]) previous.add(segment.id);
+  }
+  return { skippedSegmentIds: [...previous] };
+}

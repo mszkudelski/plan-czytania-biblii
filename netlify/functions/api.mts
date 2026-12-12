@@ -1,5 +1,6 @@
 import { nextTempo } from "../../src/lib/personal-tempo";
-import { createReadingStart, readingStartDate } from "../../src/lib/personal-schedule";
+import { groupForViewer } from "../../src/lib/participation";
+import { createReadingStart, readingStartDate, resumeWithGroup } from "../../src/lib/personal-schedule";
 import { isPlanDate, resetGroupPlan, replaceGroupPlan, restoreGroupPlan, planRestoreAvailable, replacementPlanError, type SavedPlan, type PlanReplacementInput, type PlanResetInput } from "../../src/lib/plan-replacement";
 import { DEFAULT_RECOVERY_PROMPT, recoveryPromptPreference, type RecoveryPromptPreference } from "../../src/lib/recovery-prompt";
 import { getStore } from "@netlify/blobs";
@@ -1011,7 +1012,26 @@ async function notifications(request: Request, groupId: string, scope: string) {
   return error("Nieprawidłowa operacja.");
 }
 
-export default async (request: Request, context: Context) => {
+async function resumeReading(request: Request, groupId: string) {
+  const input = await request.json() as Record<string, unknown>;
+  const credentials = cleanCredentials(input);
+  if (!credentials || credentials.groupId !== groupId) return error("Nieprawidłowy dostęp.", 401);
+  let today: string;
+  try { today = readingStartDate(input.timeZone); }
+  catch { return error("Nieprawidłowa strefa czasowa."); }
+  return updateStoredGroup(groupId, async group => {
+    const member = await authenticate(group, credentials);
+    if (!member) return error("Nieprawidłowy dostęp.", 401);
+    if (input.today !== today || (group.planRevision ?? "") !== input.expectedPlanRevision)
+      return error("Zmieniła się data lub plan. Odśwież dane.", 409);
+    const current = await storedGroup(groupId);
+    if (!current) return error("Nie znaleziono grupy.", 404);
+    try { member.readingStart = resumeWithGroup(current, member.id, today); }
+    catch (cause) { return error((cause as Error).message, 409); }
+  });
+}
+
+async function dispatch(request: Request, context: Context) {
   try {
     const url = new URL(request.url);
     const marker = url.pathname.includes("/.netlify/functions/api/")
@@ -1019,6 +1039,16 @@ export default async (request: Request, context: Context) => {
       : "/api/";
     const route = url.pathname.split(marker)[1]?.split("/").filter(Boolean) ?? [];
 
+    if (request.method === "POST" && route.length === 3 && route[0] === "groups") {
+      if (route[2] === "resume") return resumeReading(request, route[1]);
+      if (route[2] === "view") {
+        const credentials = cleanCredentials(await request.json());
+        const group = await storedGroup(route[1]);
+        if (!group || !credentials || credentials.groupId !== route[1] || !await authenticate(group, credentials))
+          return error("Nieprawidłowy dostęp.", 401);
+        return json(publicGroup(group));
+      }
+    }
     if (route[0] === "e2e" && route[1] === "cleanup") {
       if (request.method === "GET" && route.length === 2) return cleanupE2e(request);
       if (request.method === "DELETE" && route.length === 3) return cleanupE2e(request, route[2]);
@@ -1163,6 +1193,28 @@ export default async (request: Request, context: Context) => {
     console.error(caught);
     return error("Wewnętrzny błąd serwera.", 500);
   }
+}
+
+// Filter at the response boundary so a session, a transfer, and a progress
+// write cannot accidentally return different views of the same group.
+export default async (request: Request, context: Context) => {
+  if (context.deploy?.context !== "branch-deploy") return dispatch(request, context);
+  const isWrite = request.method === "POST" || request.method === "DELETE";
+  const body = isWrite && request.body ? request.clone() : null;
+  const response = await dispatch(request, context);
+  if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) return response;
+  const data = await response.clone().json() as Group & { group?: Group; credentials?: Credentials };
+  if (!data || typeof data !== "object") return response;
+  const group: Group = data.group ?? data;
+  if (!Array.isArray(group.members) || !Array.isArray(group.planDays)) return response;
+  // Session endpoints issue verified credentials. Bare group responses to
+  // writes always authenticate the actor in dispatch. Public GET has no actor.
+  const viewer = data.group ? data.credentials?.memberId : (await body?.json() as Partial<Credentials> | undefined)?.memberId;
+  let zone = request.headers.get("x-reading-zone") || "Europe/Warsaw";
+  try { readingStartDate(zone); } catch { zone = "Europe/Warsaw"; }
+  const visible = groupForViewer(group, viewer, readingStartDate(zone), zone);
+  return Response.json(data.group ? { ...data, group: visible } : visible,
+    { status: response.status, headers: response.headers });
 };
 
 export const config: Config = {
