@@ -387,3 +387,12 @@ Opis planu: https://www.mcheyne.app/
 Nazwy ksiąg dostosowano do polskich skrótów. Plik do pobrania: `/plan-podstawowy.csv`.
 Stary adres `/plan-przykladowy.csv` pozostaje zgodny i udostępnia ten sam roczny plan.
 
+
+### Narzędzia czytania na DEV
+
+W panelu **DEV → Porównaj zmiany** można niezależnie włączyć szybkie uzupełnianie
+postępu, linki do Biblii, historię czytania, refleksje, liczniki zdarzeń i ograniczenie
+podpowiedzi. Przy uzupełnianiu postępu w zwykłym widoku czytania aplikacja pokazuje
+podgląd i umożliwia cofnięcie zmian zapisanych w ostatniej operacji na tym ekranie.
+Historia używa dat zapisu zaznaczeń. Refleksje i wybór przekładu są lokalne.
+Liczniki w DEV dotyczą bieżącej karty i nie wysyłają zdarzeń do PostHog.

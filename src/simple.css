@@ -2513,3 +2513,32 @@ body:has(.notification-card) .install-app-card { display: none; }
 .account-dialog button:disabled { opacity:.65; cursor:default; }
 .account-actions .main-button { white-space:nowrap; }
 .account-entry { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; justify-content:center; font-size:.88rem; color:var(--muted); }
+
+.reading-tool {
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.reading-tool summary { cursor: pointer; font-weight: 650; }
+.reading-tool fieldset { display: grid; gap: 10px; min-width: 0; border: 0; padding: 10px 0 0; }
+.reading-tool label { display: grid; gap: 4px; min-width: 0; }
+.reading-tool :is(select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+  color: inherit;
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px;
+}
+.reading-tool li { margin-block: 4px; }
+.reading-tool li .link-button { margin-inline-start: 8px; }
+.reading-tool-preview ul { max-height: 15rem; overflow: auto; }
+.reading-tool dl > div { display: flex; justify-content: space-between; gap: 12px; }
+.reading-history { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; max-width: 310px; }
+.reading-history > div { display: grid; gap: 4px; }
+.reading-history span { aspect-ratio: 1; background: var(--border); border-radius: 3px; }
+.reading-history [data-recorded="true"] { background: var(--green-button); }

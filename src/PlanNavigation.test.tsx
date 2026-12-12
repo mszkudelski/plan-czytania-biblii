@@ -231,9 +231,10 @@ it("switches each experience locally without changing the displayed reading, pro
   localStorage.setItem("reading-dev-ux-v1", "broken");
   await renderComparison(group);
   const controls = container.querySelectorAll<HTMLInputElement>('.ux-panel [role="switch"]');
-  expect(controls).toHaveLength(8);
+  expect(controls).toHaveLength(14);
   expect([...controls].every(c => c.checked)).toBe(true);
   expect(container.querySelector(".ux-note")?.textContent).toContain("Zaczynamy");
+  await click(container.querySelector('[aria-label="Jedna sugestia na ekranie"]')!);
   await click(container.querySelector(".ux-security input")!);
   expect(container.querySelector(".ux-security summary")?.textContent).toContain("Potwierdzono");
   await click(button("Następne"));
@@ -283,6 +284,7 @@ it("lets a returning participant cancel skipping and resume at the earliest gap"
   group.planDays[0].date = group.startDate = "2026-09-30";
   await renderComparison(group);
   const section = () => container.querySelector(".ux-comeback")!;
+  expect(container.querySelector(".ux-note")).toBeNull();
   expect(section().textContent).toContain("Dobrze, że wracasz");
   await click(section().querySelectorAll("button")[2]);
   expect(button("Potwierdź pominięcie")).toBeTruthy();
@@ -305,7 +307,36 @@ it.each([
   group.planDays[0].date = group.startDate = start;
   group.planDays[1].date = end;
   await renderComparison(group);
+  await click(container.querySelector('[aria-label="Jedna sugestia na ekranie"]')!);
   expect(container.querySelector(".ux-note")?.textContent).toContain(hint);
   await click(container.querySelector('[aria-label="Etapy planu"]')!);
   expect(container.querySelector(".ux-note")).toBeNull();
+});
+
+it("exposes the reading tools independently and keeps reflections with their fragment", async () => {
+  window.history.replaceState({}, "", "/?ux=test");
+  sessionStorage.clear();
+  await renderComparison(comparisonGroup(false));
+  expect(container.querySelector('a[href*="GEN.1"]')).toBeTruthy();
+  expect(container.textContent).toContain("Liczniki zdarzeń DEV");
+  expect(container.textContent).toContain("Szybkie uzupełnianie postępu");
+  expect(container.textContent).toContain("Moja historia czytania");
+  const reflection = [...container.querySelectorAll("details")].find(node => node.textContent?.includes("Prywatna refleksja"))!;
+  const select = reflection.querySelector("select")!;
+  await act(async () => { select.selectedIndex = 1; select.dispatchEvent(new Event("change", { bubbles: true })); });
+  const input = reflection.querySelector("textarea")!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(input, "Moja notatka");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await click(button("Zapisz refleksję"));
+  expect(reflection.textContent).toContain("Zapisano refleksję");
+  await click(container.querySelector('[aria-label="Prywatne refleksje"]')!);
+  expect(container.textContent).not.toContain("Prywatna refleksja");
+  await click(container.querySelector('[aria-label="Prywatne refleksje"]')!);
+  const reopened = [...container.querySelectorAll("details")].find(node => node.textContent?.includes("Prywatna refleksja"))!;
+  const chooser = reopened.querySelector("select")!;
+  await act(async () => { chooser.selectedIndex = 1; chooser.dispatchEvent(new Event("change", { bubbles: true })); });
+  expect(reopened.querySelector("textarea")?.value).toBe("Moja notatka");
+  expect(sessionStorage.getItem("reading-dev-count:note_saved")).toBe("1");
 });

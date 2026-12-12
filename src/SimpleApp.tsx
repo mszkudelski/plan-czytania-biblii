@@ -1,3 +1,5 @@
+import { BatchProgress, BibleLinks, History, LabAnalytics, Reflection } from "./ReadingTools";
+import { countEvent, readingUnits } from "./lib/reading-tools";
 import { UxContext, useSwitches, useUx } from "./UxSwitches";
 import { AccessChecklist, AdminOverview, Community, type Shortcut } from "./GroupOverview";
 import { PlanFinish, ReturnChoices, StageNote } from "./ReadingStages";
@@ -2113,6 +2115,8 @@ export function Dashboard({
   const [progressReady, setProgressReady] = useState(false);
   const [progressError, setProgressError] = useState("");
   const analyticsBaseline = useRef(group);
+  const countReadingEvents = useRef(values.readingAnalytics);
+  useEffect(() => { countReadingEvents.current = values.readingAnalytics; }, [values.readingAnalytics]);
   useEffect(() => { trackPlanOpened(group); }, [group]);
   useEffect(() => { analyticsBaseline.current = group; }, [group]);
   const [progressQueue] = useState(() => createOptimisticProgressQueue({
@@ -2125,7 +2129,10 @@ export function Dashboard({
       analyticsBaseline.current = next;
       setGroup(next);
     },
-    onError: () => setProgressError("Nie udało się zapisać zmiany. Spróbuj ponownie."),
+    onError: () => {
+      if (countReadingEvents.current) countEvent("progress_save_failed");
+      setProgressError("Nie udało się zapisać zmiany. Spróbuj ponownie.");
+    },
   }));
   const renderedRevision = progressQueue.revision;
 
@@ -2255,7 +2262,7 @@ export function Dashboard({
       <main ref={content} className={`simple-content ${tab === "today" ? "reading-home-content" : ""}`}>
         {syncMessage && <div className="sync-status" role="status" aria-label="Stan połączenia">{syncMessage}</div>}
         {progressError && <p className="progress-error" role="alert">{progressError}</p>}
-        {tab === "today" && access}
+        {tab === "today" && !values.oneSuggestion && access}
         <div hidden={tab !== "today"}>
           <TodayView
             key={`${group.id}:${member.id}:${today}:${visibleGroup.planRevision ?? ""}:${member.readingStart?.skippedSegmentIds.length ?? 0}:${member.personalTempo?.version ?? 0}`}
@@ -2269,6 +2276,7 @@ export function Dashboard({
             actions={{ resume, reminders: () => shortcut("reminders"), history: () => setTab("plan"),
               create: () => onPlanEntry?.("create"), join: () => onPlanEntry?.("join") }}
             member={member}
+            onboardingOffer={Boolean(onboarding.offer && !onboarding.blocked)}
             onToggle={toggle}
             onError={setProgressError}
             onWaitForSegments={ids => progressQueue.waitForSegments(ids.map(id => readingGroup.planDays.flatMap(day => day.segments).find(s => s.id === id)?.personalSource?.segmentId ?? id))}
@@ -2339,8 +2347,9 @@ export function TodayView({
   onWaitForSegments,
   savingProgress = false,
   requestedReading,
-  readingTitle, actions,
+  readingTitle, actions, onboardingOffer = false,
 }: {
+  onboardingOffer?: boolean;
   actions?: { resume: () => Promise<void>; reminders: () => void; history: () => void; create: () => void; join: () => void };
   group: Group;
   credentials: Credentials;
@@ -2355,6 +2364,11 @@ export function TodayView({
   readingTitle?: ReactNode;
 }) {
   const flags = useUx();
+  const track = (event: Parameters<typeof countEvent>[0]) => {
+    if (flags.readingAnalytics) countEvent(event);
+  };
+  const needsUnits = flags.batchReading || flags.readingHistory || flags.reflection;
+  const units = useMemo(() => needsUnits ? readingUnits(group, member.id) : [], [needsUnits, group, member.id]);
   const [recoveryDetailsOpen, setRecoveryDetailsOpen] = useState(false);
   const recoveryTrigger = useRef<HTMLButtonElement>(null);
   const today = todayIso();
@@ -2711,6 +2725,7 @@ export function TodayView({
     startupPositionSettled.current = true;
     if (start && !canStartRecovery(week.overdueReadings) && !(flags.comeback && week.overdueReadings)) return;
     if (finalWrite.current) return;
+    if (Boolean(start) !== Boolean(recoveryStart)) track(start ? "catchup_enabled" : "catchup_disabled");
     hadRecoverySession.current = Boolean(start && week.overdueReadings > 0);
     if (start) localStorage.setItem(recoveryDayKey, today);
     else localStorage.removeItem(recoveryDayKey);
@@ -2739,11 +2754,26 @@ export function TodayView({
   }
   const showRecoveryControl = canStartRecovery(week.overdueReadings) || recoveryActive;
   const showChoices = Boolean(flags.comeback && actions && week.overdueReadings > 0 && !home.planComplete);
+  const allowChoices = showChoices && (!flags.oneSuggestion || !onboardingOffer);
   const previewPortions = recoveryStart ? recoveryPortions : showRecoveryControl || showChoices
     ? projectRecoveryPortions(group, member.id, today, readChapters, getNextDay(group, member.id)?.id ?? "", undefined, chapterMarks)
     : [];
   const showReading = Boolean(displayedDay);
   const portionCompleted = baseComplete && (!displayedExtra || extraComplete);
+  const lastViewed = useRef("");
+  const previousPortion = useRef({ id: "", complete: false });
+  const portionId = displayedDay?.id ?? "";
+  useEffect(() => {
+    if (!active || !promptReady || !chaptersReady || !portionId) return;
+    if (flags.readingAnalytics && lastViewed.current !== portionId) {
+      countEvent("reading_viewed");
+      lastViewed.current = portionId;
+    }
+    const previous = previousPortion.current;
+    if (flags.readingAnalytics && previous.id === portionId && !previous.complete &&
+        portionCompleted && !savingProgress) countEvent("portion_completed");
+    if (!savingProgress) previousPortion.current = { id: portionId, complete: portionCompleted };
+  }, [active, promptReady, chaptersReady, flags.readingAnalytics, portionId, portionCompleted, savingProgress]);
   const visibleChapters = Object.values(displayedChapters).flat();
   const portionTotal = (splitChapters ? visibleChapters.length : displayedDay?.segments.length ?? 0) + (displayedExtra ? 1 : 0);
   const portionDone = (splitChapters ? visibleChapters.filter(chapter => chapter.completed).length
@@ -2824,7 +2854,7 @@ export function TodayView({
     <div className={flags.focus ? "reading-home ux-focus" : "reading-home"}>
       {readingTitle ?? <PageTitle title={group.name} />}
       {!flags.focus && summary}
-      {showChoices && actions && <ReturnChoices group={group} member={member} today={today}
+      {allowChoices && actions && <ReturnChoices group={group} member={member} today={today}
         estimate={getRecoveryEstimate(previewPortions)?.date} active={recoveryActive}
         disabled={savingProgress || !!finalReadingId || !promptReady}
         change={recover => {
@@ -2842,7 +2872,7 @@ export function TodayView({
         <section className="reading-state" role="status"><Icon name="book" size={28} /><div><h2>Plan jeszcze się nie rozpoczął</h2>
           <p>Pierwsze czytanie grupy przypada <time dateTime={home.startDate}>{formatPolishDate(home.startDate, "shortYear")}</time>. Możesz zacząć wcześniej.</p></div></section>
       ) : null}
-      {flags.timeline && actions && !home.planComplete && <StageNote group={group} member={member} today={today} reminders={actions.reminders} />}
+      {flags.timeline && actions && !home.planComplete && (!flags.oneSuggestion || (!allowChoices && !onboardingOffer && !done)) && <StageNote group={group} member={member} today={today} reminders={actions.reminders} />}
       {done && <section className="ux-box ux-done" role="status">
         <h2>{displayedDay.date === today && (!nextDate || nextDate > today || isRecoveryPortion) ? "Na dziś gotowe" : "Porcja przeczytana"}</h2>
         <p>Przeczytano {portionTotal} z {portionTotal}.{nextDate && ` Następna porcja — ${formatPolishDate(nextDate)}.`}</p>
@@ -2885,8 +2915,22 @@ export function TodayView({
         <button type="button" aria-label="Następne" disabled={Boolean(finalReadingId) || displayedIndex >= navigationDays.length - 1} onClick={() => selectDay(displayedIndex + 1)}><Icon name="right" size={18} /></button>
       </nav>}
       {flags.focus && summary}
+      {flags.bibleLinks && displayedDay && <details className="reading-tool">
+        <summary>Otwórz Biblię</summary>
+        <BibleLinks labels={[...visibleChapters.map(chapter => chapter.label), ...(displayedExtra ? [displayedExtra.label] : [])]} track={track} />
+      </details>}
+      {flags.batchReading && !useRecoveryView && displayedDay && <BatchProgress units={units} current={displayedDay.id}
+        disabled={!promptReady || !chaptersReady || savingProgress || !!finalReadingId}
+        save={(id, complete, indices) => {
+          startupPositionSettled.current = true;
+          return onToggle(id, complete, false, indices);
+        }} track={track} />}
+      {flags.readingHistory && <History units={units} today={today} track={track} />}
+      {flags.reflection && <Reflection units={units}
+        scope={JSON.stringify([group.id, member.id, group.planRevision ?? ""])} track={track} />}
+      <LabAnalytics />
       <RecoveryPrompt credentials={credentials} overdue={week.overdueReadings} enabled={recoveryActive || home.planComplete}
-        ready={promptReady} active={active && !showChoices} open={recoveryDetailsOpen} example={previewPortions[0]}
+        ready={promptReady} active={active && !allowChoices} open={recoveryDetailsOpen} example={previewPortions[0]}
         onOpen={() => setRecoveryDetailsOpen(true)} onClose={closeRecoveryDetails} onEnable={() => changeRecovery(today)} />
     </div>
   );

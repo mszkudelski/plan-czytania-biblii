@@ -690,10 +690,10 @@ test('UX comparisons are independent, keep the same card and work through both f
   await openPlan(page, session);
   await expect(page.locator('.ux-switch')).toHaveCount(0);
   await page.goto('/?ux=test');
-  await expect(page.locator('.ux-security')).toContainText('Zabezpiecz dostęp');
+  await expect(page.locator('.ux-security')).toHaveCount(0);
   await expect(page.locator('.ux-note')).toContainText('Zaczynamy');
   await page.locator('.ux-switch').click();
-  await expect(page.getByRole('switch')).toHaveCount(8);
+  await expect(page.getByRole('switch')).toHaveCount(14);
   await page.getByText('Przed · wyłącz wszystkie').click();
   await page.getByRole('switch', { name: 'Czytanie na pierwszym miejscu' }).check();
   await page.getByText('Gotowe', { exact: true }).click();
@@ -745,4 +745,22 @@ test('returning to group pace is confirmed, persists and can be reversed without
   await tab(page, 'Czytaj').click();
   await expect(reading(page, 'Rdz 1')).toBeVisible();
   await expectSaved(request, session, ['t4a']);
+});
+
+test('DEV batch preview saves and undoes only new marks through the plan API', async ({ request, page }) => {
+  const session = await timeline(request, 'ux-batch', [0, 1]);
+  await openPlan(page, session);
+  await page.goto('/?ux=test');
+  await reading(page, 'Rdz 1').click();
+  await expectSaved(request, session, ['t0a']);
+  await page.locator('summary').getByText('Szybkie uzupełnianie postępu', { exact: true }).click();
+  await page.getByRole('button', { name: 'Zaznacz całą porcję' }).click();
+  await expect(page.locator('.reading-tool-preview')).toContainText('Mt 1');
+  await expectSaved(request, session, ['t0a']);
+  await page.getByRole('button', { name: 'Zapisz zaznaczenia' }).click();
+  await expect(page.getByRole('button', { name: 'Cofnij ostatnią operację' })).toBeVisible();
+  await expectSaved(request, session, ['t0a', 't0b']);
+  await page.getByRole('button', { name: 'Cofnij ostatnią operację' }).click();
+  await expect(page.getByText('Cofnięte zaznaczenia: 1.')).toBeVisible();
+  await expectSaved(request, session, ['t0a']);
 });

@@ -139,3 +139,11 @@ test('all E2E modules parse before any backend test data can be created', () => 
     execFileSync(process.execPath, ['--check', new URL('../e2e/' + file, import.meta.url).pathname], { stdio: 'pipe' });
   }
 });
+
+test('reading tools cover chapter sync, catch-up and personal tempo', () => {
+  for (const file of ['src/ReadingTools.tsx', 'src/lib/reading-tools.test.ts']) {
+    const result = select([file]);
+    assert.equal(result.mode, 'selected');
+    for (const suite of ['reading-home', 'chapter-sync', 'personal-tempo']) assert.ok(result.files.includes(suite + '.e2e.mjs'));
+  }
+});

@@ -9,6 +9,12 @@ export const features = {
   safety: ["Zabezpieczenie dostępu", "Czytaj i Grupa · pomoc dla administratora"],
   daily: ["Zakończenie porcji", "Czytaj · po zapisaniu porcji"],
   finish: ["Podsumowanie planu", "Czytaj · po ukończeniu własnego zakresu"],
+  batchReading: ["Szybkie uzupełnianie postępu", "Czytaj · zaznaczanie z podglądem i cofaniem"],
+  bibleLinks: ["Otwieranie Biblii", "Czytaj · wybór przekładu i kopiowanie oznaczeń"],
+  readingHistory: ["Historia czytania", "Czytaj · kalendarz zapisanej aktywności"],
+  readingAnalytics: ["Liczniki zdarzeń DEV", "Czytaj · lokalny podgląd zdarzeń"],
+  reflection: ["Prywatne refleksje", "Czytaj · notatki w tej przeglądarce"],
+  oneSuggestion: ["Jedna sugestia na ekranie", "Czytaj · pierwszeństwo powrotu i podpowiedzi aplikacji"],
   timeline: ["Etapy planu", "Czytaj · start, pierwszy tydzień, przerwy i ostatni dzień"],
 };
 type Key = keyof typeof features;
