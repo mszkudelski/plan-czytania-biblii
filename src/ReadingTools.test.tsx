@@ -20,7 +20,7 @@ it("previews new marks, stops at a failed write and undoes only confirmed change
   const track = vi.fn();
   function App() {
     const [state, setState] = useState(units);
-    return <BatchProgress units={state} current="d" disabled={false} track={track}
+    return <BatchProgress units={state} disabled={false} track={track}
       save={async (id, complete, indices) => {
         await write(id, complete, indices);
         setState(previous => previous.map(unit => unit.id === id && indices.includes(unit.index) ? { ...unit, read: complete } : unit));

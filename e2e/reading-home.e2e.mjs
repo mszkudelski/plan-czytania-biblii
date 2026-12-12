@@ -684,6 +684,8 @@ test('completed chapter remains visible when reopening a partial range', async (
   expect((await readGroup(request, session)).chapterProgress[session.credentials.memberId].genesis).toEqual([0]);
 });
 
+const markReading = (page, label) => page.getByRole('button', { name: 'Zaznacz postęp · ' + label, exact: true });
+
 test('UX comparisons are independent, keep the same card and work through both finishes', async ({ request, page }) => {
   const session = await timeline(request, 'ux-switches', [0, 1]);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -710,13 +712,13 @@ test('UX comparisons are independent, keep the same card and work through both f
   await expect(page.locator('.rank-number')).toHaveCount(0);
   await fitsViewport(page);
   await tab(page, 'Czytaj').click();
-  await reading(page, 'Rdz 1').click();
-  await reading(page, 'Mt 1').click();
+  await markReading(page, 'Rdz 1').click();
+  await markReading(page, 'Mt 1').click();
   await expect(page.locator('.ux-done')).toContainText('Na dziś gotowe');
   await expect(page.locator('.reading-card-head time')).toHaveAttribute('datetime', TODAY);
   await page.getByRole('button', { name: 'Czytaj dalej', exact: true }).click();
-  await reading(page, 'Rdz 2').click();
-  await reading(page, 'Mt 2').click();
+  await markReading(page, 'Rdz 2').click();
+  await markReading(page, 'Mt 2').click();
   await expect(page.locator('.ux-finish')).toContainText('Plan ukończony');
   await page.getByRole('button', { name: 'Historia czytań' }).click();
   await expect(page.locator('.plan-day-row.complete')).toHaveCount(2);
@@ -734,10 +736,10 @@ test('returning to group pace is confirmed, persists and can be reversed without
   await page.getByRole('button', { name: /Dołącz do miejsca grupy/ }).click();
   await page.getByText('Potwierdź pominięcie', { exact: true }).click();
   await expect(reading(page, 'Rdz 5')).toBeVisible();
-  await reading(page, 'Rdz 5').click();
+  await markReading(page, 'Rdz 5').click();
   await expectSaved(request, session, ['t4a']);
   await page.reload();
-  await expect(reading(page, 'Rdz 5')).toHaveAttribute('aria-pressed', 'true');
+  await expect(markReading(page, 'Rdz 5')).toHaveAttribute('aria-pressed', 'true');
   await tab(page, 'Plan').click();
   await page.getByText('Włącz pominięte czytania', { exact: true }).click();
   await page.getByText('Potwierdź powrót do początku', { exact: true }).click();
@@ -751,8 +753,10 @@ test('DEV batch preview saves and undoes only new marks through the plan API', a
   const session = await timeline(request, 'ux-batch', [0, 1]);
   await openPlan(page, session);
   await page.goto('/?ux=test');
-  await reading(page, 'Rdz 1').click();
+  await markReading(page, 'Rdz 1').click();
   await expectSaved(request, session, ['t0a']);
+  await expect(page.locator('.reading-home .reading-tool')).toHaveCount(0);
+  await tab(page, 'Plan').click();
   await page.locator('summary').getByText('Szybkie uzupełnianie postępu', { exact: true }).click();
   await page.getByRole('button', { name: 'Zaznacz całą porcję' }).click();
   await expect(page.locator('.reading-tool-preview')).toContainText('Mt 1');
@@ -762,5 +766,23 @@ test('DEV batch preview saves and undoes only new marks through the plan API', a
   await expectSaved(request, session, ['t0a', 't0b']);
   await page.getByRole('button', { name: 'Cofnij ostatnią operację' }).click();
   await expect(page.getByText('Cofnięte zaznaczenia: 1.')).toBeVisible();
+  await expectSaved(request, session, ['t0a']);
+});
+
+test('clicking the passage opens its Bible link and keeps the separate progress mark untouched', async ({ request, page }) => {
+  const session = await timeline(request, 'ux-bible', [0, 1]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openPlan(page, session);
+  await page.goto('/?ux=test');
+  const passage = page.getByRole('button', { name: 'Rdz 1', exact: true });
+  await passage.click();
+  const dialog = page.getByRole('dialog', { name: 'Otwórz Biblię' });
+  await expect(dialog.getByRole('link', { name: /Rdz 1/ })).toHaveAttribute('href', /\/GEN\.1$/);
+  await expect(dialog.getByRole('link', { name: /Mt 1/ })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(passage).toBeFocused();
+  await expectSaved(request, session, []);
+  await markReading(page, 'Rdz 1').click();
   await expectSaved(request, session, ['t0a']);
 });

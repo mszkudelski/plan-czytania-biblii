@@ -1,5 +1,5 @@
-import { BatchProgress, BibleLinks, History, LabAnalytics, Reflection } from "./ReadingTools";
-import { countEvent, readingUnits } from "./lib/reading-tools";
+import { BibleDialog, PlanReadingTools } from "./ReadingTools";
+import { countEvent } from "./lib/reading-tools";
 import { UxContext, useSwitches, useUx } from "./UxSwitches";
 import { AccessChecklist, AdminOverview, Community, type Shortcut } from "./GroupOverview";
 import { PlanFinish, ReturnChoices, StageNote } from "./ReadingStages";
@@ -2283,7 +2283,12 @@ export function Dashboard({
           />
         </div>
         {tab === "plan" && (
-          <PlanView group={visibleGroup} member={member} onIncludeSkipped={includeSkipped} onOpenReading={dayId => {
+          <PlanView group={visibleGroup} member={member} tools={<PlanReadingTools
+            key={visibleGroup.planRevision ?? ""}
+            group={readingGroup} memberId={member.id} today={today} flags={values}
+            disabled={!promptReady || !progressReady || progressQueue.hasPending}
+            save={(id, complete, indices) => toggle(id, complete, false, indices)}
+          />} onIncludeSkipped={includeSkipped} onOpenReading={dayId => {
             planPosition.current.dayId = dayId;
             const projected = readingGroup.planDays.find(day => day.segments.some(segment => segment.personalSource?.dayId === dayId));
             setRequestedReading({ dayId: projected?.id ?? dayId });
@@ -2367,8 +2372,8 @@ export function TodayView({
   const track = (event: Parameters<typeof countEvent>[0]) => {
     if (flags.readingAnalytics) countEvent(event);
   };
-  const needsUnits = flags.batchReading || flags.readingHistory || flags.reflection;
-  const units = useMemo(() => needsUnits ? readingUnits(group, member.id) : [], [needsUnits, group, member.id]);
+  const [bible, setBible] = useState<{ labels: string[]; trigger: HTMLButtonElement }>();
+  useEffect(() => { if (!active || !flags.bibleLinks) setBible(undefined); }, [active, flags.bibleLinks]);
   const [recoveryDetailsOpen, setRecoveryDetailsOpen] = useState(false);
   const recoveryTrigger = useRef<HTMLButtonElement>(null);
   const today = todayIso();
@@ -2885,6 +2890,7 @@ export function TodayView({
           afterSchedule={home.scheduleEnded && !home.planComplete}
           chapters={displayedChapters} splitChapters={splitChapters}
           pendingReading={finalReadingId} disabled={Boolean(finalReadingId)}
+          onOpenBible={flags.bibleLinks ? (labels, trigger) => setBible({ labels, trigger }) : undefined}
           header={<header className="reading-card-head">
             <time dateTime={displayedDay.date}>{new Intl.DateTimeFormat("pl-PL", { weekday: "short", day: "numeric", month: "long" }).format(new Date(`${displayedDay.date}T12:00:00`))}</time>
             <div className="reading-head-actions">
@@ -2915,20 +2921,10 @@ export function TodayView({
         <button type="button" aria-label="Następne" disabled={Boolean(finalReadingId) || displayedIndex >= navigationDays.length - 1} onClick={() => selectDay(displayedIndex + 1)}><Icon name="right" size={18} /></button>
       </nav>}
       {flags.focus && summary}
-      {flags.bibleLinks && displayedDay && <details className="reading-tool">
-        <summary>Otwórz Biblię</summary>
-        <BibleLinks labels={[...visibleChapters.map(chapter => chapter.label), ...(displayedExtra ? [displayedExtra.label] : [])]} track={track} />
-      </details>}
-      {flags.batchReading && !useRecoveryView && displayedDay && <BatchProgress units={units} current={displayedDay.id}
-        disabled={!promptReady || !chaptersReady || savingProgress || !!finalReadingId}
-        save={(id, complete, indices) => {
-          startupPositionSettled.current = true;
-          return onToggle(id, complete, false, indices);
-        }} track={track} />}
-      {flags.readingHistory && <History units={units} today={today} track={track} />}
-      {flags.reflection && <Reflection units={units}
-        scope={JSON.stringify([group.id, member.id, group.planRevision ?? ""])} track={track} />}
-      <LabAnalytics />
+      {active && flags.bibleLinks && bible && <BibleDialog labels={bible.labels} track={track} close={() => {
+        setBible(undefined);
+        bible.trigger.focus();
+      }} />}
       <RecoveryPrompt credentials={credentials} overdue={week.overdueReadings} enabled={recoveryActive || home.planComplete}
         ready={promptReady} active={active && !allowChoices} open={recoveryDetailsOpen} example={previewPortions[0]}
         onOpen={() => setRecoveryDetailsOpen(true)} onClose={closeRecoveryDetails} onEnable={() => changeRecovery(today)} />
@@ -2941,7 +2937,9 @@ function PlanView({
   member,
   onIncludeSkipped,
   onOpenReading,
+  tools,
 }: {
+  tools?: ReactNode;
   group: Group;
   member: Member;
   onOpenReading: (dayId: string) => void;
@@ -3005,6 +3003,7 @@ function PlanView({
             <button type="button" className="link-button" disabled={returnBusy} onClick={() => setConfirmReturn(false)}>Anuluj</button></>}
         {returnError && <p role="alert">{returnError}</p>}
       </section>}
+      {tools}
       <section className="plan-days">
         {group.planDays.map((day) => {
           const completed = day.segments.filter(
@@ -3433,6 +3432,7 @@ export function DayCard({
   disabled = false,
   chapters,
   splitChapters = false,
+  onOpenBible,
 }: {
   header?: ReactNode;
   restDay?: boolean;
@@ -3444,6 +3444,7 @@ export function DayCard({
   onToggle: (segmentId: string, chapterIndex?: number) => Promise<void>;
   chapters?: Record<string, { label: string; index: number; completed: boolean }[]>;
   splitChapters?: boolean;
+  onOpenBible?: (labels: string[], trigger: HTMLButtonElement) => void;
   extraReading?: {
     reading: RecoveryReading;
     completed: boolean;
@@ -3471,12 +3472,14 @@ export function DayCard({
             completed={chapter.completed}
             disabled={disabled}
             pending={pendingReading === segment.id || pendingReading === `${segment.id}:${chapter.index}`}
+            onOpenBible={onOpenBible && (trigger => onOpenBible([chapter.label], trigger))}
             onToggle={() => onToggle(segment.id, chapter.index)}
           />
         )) : [<ReadingRow key={segment.id} label={segment.label} section={segment.section}
           completed={Boolean(progress[segment.id])} disabled={disabled} pending={pendingReading === segment.id}
           detail={chapters?.[segment.id]?.some(chapter => chapter.completed) && !progress[segment.id]
             ? `Przeczytano ${chapters[segment.id].filter(chapter => chapter.completed).length} z ${chapters[segment.id].length} części` : undefined}
+          onOpenBible={onOpenBible && (trigger => onOpenBible(chapters?.[segment.id]?.map(chapter => chapter.label) ?? readingChapters(segment), trigger))}
           onToggle={() => onToggle(segment.id)} />])}
         {extraReading && (
           <ReadingRow
@@ -3485,6 +3488,7 @@ export function DayCard({
             completed={extraReading.completed}
             disabled={disabled || extraReading.disabled}
             pending={pendingReading === "extra"}
+            onOpenBible={onOpenBible && (trigger => onOpenBible([extraReading.reading.label], trigger))}
             onToggle={extraReading.onToggle}
             isExtra
           />
@@ -3503,7 +3507,9 @@ function ReadingRow({
   isExtra = false,
   pending = false,
   detail,
+  onOpenBible,
 }: {
+  onOpenBible?: (trigger: HTMLButtonElement) => void;
   label: string;
   section: string;
   completed: boolean;
@@ -3513,6 +3519,22 @@ function ReadingRow({
   pending?: boolean;
   detail?: string;
 }) {
+  if (onOpenBible) return <div className={`reading-entry ${completed ? "checked" : ""} ${isExtra ? "reading-extra" : ""}`}>
+    <button type="button" className="reading-mark" disabled={disabled}
+      aria-label={`Zaznacz postęp · ${label}`} aria-pressed={completed} aria-busy={pending || undefined}
+      onClick={() => { void onToggle().catch(() => undefined); }}>
+      <span className="simple-checkbox">
+        {pending ? <span className="reading-row-spinner" role="status" aria-label="Zapisywanie dnia" />
+          : completed && <Icon name="check" size={16} />}
+      </span>
+    </button>
+    <button type="button" className="reading-passage" aria-haspopup="dialog"
+      onClick={event => onOpenBible(event.currentTarget)}>
+      {isExtra && <small className="reading-extra-label"><Icon name="plus" size={12} />{section} · 1 rozdział</small>}
+      <strong>{label}</strong>
+      {detail && <small>{detail}</small>}
+    </button>
+  </div>;
   return (
     <button
       type="button"

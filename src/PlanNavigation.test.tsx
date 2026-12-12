@@ -317,10 +317,33 @@ it("exposes the reading tools independently and keeps reflections with their fra
   window.history.replaceState({}, "", "/?ux=test");
   sessionStorage.clear();
   await renderComparison(comparisonGroup(false));
-  expect(container.querySelector('a[href*="GEN.1"]')).toBeTruthy();
-  expect(container.textContent).toContain("Liczniki zdarzeń DEV");
-  expect(container.textContent).toContain("Szybkie uzupełnianie postępu");
-  expect(container.textContent).toContain("Moja historia czytania");
+  expect(container.querySelector('.reading-home .reading-tool')).toBeNull();
+  expect(container.querySelector('.ux-panel summary')?.textContent).toBe("Liczniki zdarzeń DEV");
+  expect(container.querySelector('a[href*="GEN.1"]')).toBeNull();
+  const passage = button("Rdz 1");
+  const mark = button("Zaznacz postęp · Rdz 1");
+  const descriptors = Object.getOwnPropertyDescriptors(HTMLDialogElement.prototype);
+  Object.defineProperties(HTMLDialogElement.prototype, {
+    showModal: { configurable: true, value(this: HTMLDialogElement) { this.open = true; } },
+    close: { configurable: true, value(this: HTMLDialogElement) { this.open = false; this.dispatchEvent(new Event("close")); } },
+  });
+  try {
+    await click(passage);
+    expect(container.querySelector('dialog[open] a[href*="GEN.1"]')).toBeTruthy();
+    expect(mark.getAttribute("aria-pressed")).toBe("false");
+    await click(button("Zamknij"));
+    expect(container.querySelector(".bible-dialog")).toBeNull();
+    expect(document.activeElement).toBe(passage);
+  } finally {
+    Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
+    Reflect.deleteProperty(HTMLDialogElement.prototype, "close");
+    for (const method of ["showModal", "close"]) {
+      if (descriptors[method]) Object.defineProperty(HTMLDialogElement.prototype, method, descriptors[method]);
+    }
+  }
+  await click(button("Plan"));
+  expect(container.querySelector(".plan-reading-tools")?.textContent).toContain("Szybkie uzupełnianie postępu");
+  expect(container.querySelector(".plan-reading-tools")?.textContent).toContain("Moja historia czytania");
   const reflection = [...container.querySelectorAll("details")].find(node => node.textContent?.includes("Prywatna refleksja"))!;
   const select = reflection.querySelector("select")!;
   await act(async () => { select.selectedIndex = 1; select.dispatchEvent(new Event("change", { bubbles: true })); });

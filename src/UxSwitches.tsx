@@ -1,4 +1,5 @@
 import { createContext, useContext, useRef, useState } from "react";
+import { LabAnalytics } from "./ReadingTools";
 import type { Group } from "./types";
 
 export const features = {
@@ -9,11 +10,11 @@ export const features = {
   safety: ["Zabezpieczenie dostępu", "Czytaj i Grupa · pomoc dla administratora"],
   daily: ["Zakończenie porcji", "Czytaj · po zapisaniu porcji"],
   finish: ["Podsumowanie planu", "Czytaj · po ukończeniu własnego zakresu"],
-  batchReading: ["Szybkie uzupełnianie postępu", "Czytaj · zaznaczanie z podglądem i cofaniem"],
-  bibleLinks: ["Otwieranie Biblii", "Czytaj · wybór przekładu i kopiowanie oznaczeń"],
-  readingHistory: ["Historia czytania", "Czytaj · kalendarz zapisanej aktywności"],
-  readingAnalytics: ["Liczniki zdarzeń DEV", "Czytaj · lokalny podgląd zdarzeń"],
-  reflection: ["Prywatne refleksje", "Czytaj · notatki w tej przeglądarce"],
+  batchReading: ["Szybkie uzupełnianie postępu", "Plan · zaznaczanie z podglądem i cofaniem"],
+  bibleLinks: ["Otwieranie Biblii", "Czytaj · po kliknięciu fragmentu porcji"],
+  readingHistory: ["Historia czytania", "Plan · kalendarz zapisanej aktywności"],
+  readingAnalytics: ["Liczniki zdarzeń DEV", "Panel DEV · lokalny podgląd zdarzeń"],
+  reflection: ["Prywatne refleksje", "Plan · notatki w tej przeglądarce"],
   oneSuggestion: ["Jedna sugestia na ekranie", "Czytaj · pierwszeństwo powrotu i podpowiedzi aplikacji"],
   timeline: ["Etapy planu", "Czytaj · start, pierwszy tydzień, przerwy i ostatni dzień"],
 };
@@ -60,6 +61,7 @@ export function useSwitches(group: Group) {
       {keys.map(k => <label key={k}><span>{features[k][0]}<small>{features[k][1]}</small></span>
         <input type="checkbox" role="switch" aria-label={features[k][0]} checked={values[k]}
           onChange={event => update({ ...values, [k]: event.target.checked })} /></label>)}
+      {values.readingAnalytics && <LabAnalytics />}
       {warning && <p role="alert">Nie można zapisać ustawień w tej przeglądarce.</p>}
     </dialog>
   </>;

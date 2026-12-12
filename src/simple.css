@@ -2542,3 +2542,26 @@ body:has(.notification-card) .install-app-card { display: none; }
 .reading-history > div { display: grid; gap: 4px; }
 .reading-history span { aspect-ratio: 1; background: var(--border); border-radius: 3px; }
 .reading-history [data-recorded="true"] { background: var(--green-button); }
+
+.plan-reading-tools { display: grid; gap: 8px; margin-block: 12px; }
+.reading-entry {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  min-height: 62px;
+  border-bottom: 1px solid var(--border);
+}
+.reading-entry:last-child { border-bottom: 0; }
+.reading-entry > button {
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.reading-entry > button:focus-visible { outline: 2px solid var(--green); outline-offset: -3px; }
+.reading-entry .reading-mark { display: grid; place-items: center; min-width: 56px; padding: 8px; }
+.reading-entry .reading-mark:disabled { cursor: default; opacity: .65; }
+.reading-entry .reading-passage { text-align: left; padding: 10px 16px 10px 0; }
+.reading-entry .reading-passage:hover strong { text-decoration: underline; }
+.reading-entry.reading-extra:not(.checked) { background: var(--subtle); }
+.bible-dialog .reading-tool { margin-top: 12px; }

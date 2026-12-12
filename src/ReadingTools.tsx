@@ -1,12 +1,26 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { bibleLink, editions, eventCount, events, groupWrites, readingHistory, resetEvents, type Unit, countEvent } from "./lib/reading-tools";
 import { shiftDate } from "./lib/personal-tempo";
 import { formatPolishDate } from "./lib/schedule";
-import { useUx } from "./UxSwitches";
+import type { Flags } from "./UxSwitches";
+import type { Group } from "./types";
+import { readingUnits } from "./lib/reading-tools";
 
 type Track = (event: Parameters<typeof countEvent>[0]) => void;
 
-export function BibleLinks({ labels, track }: { labels: string[]; track: Track }) {
+export function BibleDialog({ labels, track, close }: { labels: string[]; track: Track; close: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => { dialog.current?.showModal(); }, []);
+  return <dialog ref={dialog} className="ux-panel bible-dialog" aria-labelledby="bible-dialog-title" onClose={close}>
+    <header className="ux-line">
+      <h2 id="bible-dialog-title">Otwórz Biblię</h2>
+      <button type="button" className="small-button" onClick={() => dialog.current?.close()}>Zamknij</button>
+    </header>
+    <BibleLinks labels={labels} track={track} />
+  </dialog>;
+}
+
+function BibleLinks({ labels, track }: { labels: string[]; track: Track }) {
   const [version, setVersion] = useState(() => {
     try { return localStorage.getItem("reading-bible-edition") || "2095"; } catch { return "2095"; }
   });
@@ -31,11 +45,13 @@ export function BibleLinks({ labels, track }: { labels: string[]; track: Track }
   </section>;
 }
 
-export function BatchProgress({ units, current, disabled, save, track }: {
-  units: Unit[]; current: string; disabled: boolean;
+export function BatchProgress({ units, disabled, save, track }: {
+  units: Unit[]; disabled: boolean;
   save: (id: string, complete: boolean, indices: number[]) => Promise<void>; track: Track;
 }) {
   const days = [...new Map(units.map(unit => [unit.day, unit.date]))];
+  const [day, setDay] = useState("");
+  const current = days.some(([id]) => id === day) ? day : units.find(unit => !unit.read)?.day ?? days[0]?.[0];
   const [selected, setSelected] = useState<string[]>([]);
   const [preview, setPreview] = useState<Unit[]>([]);
   const [undo, setUndo] = useState<Unit[]>([]);
@@ -89,6 +105,13 @@ export function BatchProgress({ units, current, disabled, save, track }: {
   return <details className="reading-tool">
     <summary>Szybkie uzupełnianie postępu</summary>
     <fieldset disabled={disabled || busy}>
+      <label>Porcja <select value={current ?? ""} onChange={event => {
+        setDay(event.target.value);
+        setThrough("");
+        setPreview([]);
+      }}>
+        {days.map(([id, date]) => <option key={id} value={id}>{formatPolishDate(date)}</option>)}
+      </select></label>
       <div className="ux-actions">
         <button className="small-button" disabled={!unread.some(u => u.day === current)}
           onClick={() => setPreview(unread.filter(u => u.day === current))}>Zaznacz całą porcję</button>
@@ -184,9 +207,7 @@ export function Reflection({ units, scope, track }: { units: Unit[]; scope: stri
 }
 
 export function LabAnalytics() {
-  const flags = useUx();
   const [, refresh] = useState(0);
-  if (!flags.readingAnalytics) return null;
   return <details className="reading-tool" onToggle={() => refresh(n => n + 1)}>
     <summary>Liczniki zdarzeń DEV</summary>
     <p>Liczniki dla tej karty przeglądarki.</p>
@@ -196,4 +217,20 @@ export function LabAnalytics() {
       <button className="link-button" onClick={() => { resetEvents(); refresh(n => n + 1); }}>Wyzeruj liczniki</button>
     </div>
   </details>;
+}
+
+export function PlanReadingTools({ group, memberId, today, flags, disabled, save }: {
+  group: Group; memberId: string; today: string; flags: Flags; disabled: boolean;
+  save: (id: string, complete: boolean, indices: number[]) => Promise<void>;
+}) {
+  const enabled = flags.batchReading || flags.readingHistory || flags.reflection;
+  const units = useMemo(() => enabled ? readingUnits(group, memberId) : [], [enabled, group, memberId]);
+  if (!enabled) return null;
+  const track: Track = event => { if (flags.readingAnalytics) countEvent(event); };
+  return <section className="plan-reading-tools" aria-label="Narzędzia czytania">
+    {flags.batchReading && <BatchProgress units={units} disabled={disabled} save={save} track={track} />}
+    {flags.readingHistory && <History units={units} today={today} track={track} />}
+    {flags.reflection && <Reflection units={units}
+      scope={JSON.stringify([group.id, memberId, group.planRevision ?? ""])} track={track} />}
+  </section>;
 }

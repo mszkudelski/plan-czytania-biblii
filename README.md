@@ -392,7 +392,9 @@ Stary adres `/plan-przykladowy.csv` pozostaje zgodny i udostępnia ten sam roczn
 
 W panelu **DEV → Porównaj zmiany** można niezależnie włączyć szybkie uzupełnianie
 postępu, linki do Biblii, historię czytania, refleksje, liczniki zdarzeń i ograniczenie
-podpowiedzi. Przy uzupełnianiu postępu w zwykłym widoku czytania aplikacja pokazuje
-podgląd i umożliwia cofnięcie zmian zapisanych w ostatniej operacji na tym ekranie.
+podpowiedzi. Na ekranie **Czytaj** kliknięcie fragmentu otwiera okno z linkiem
+do Biblii. Przycisk obok fragmentu służy do zaznaczania postępu. W zakładce
+**Plan** są uzupełnianie postępu z podglądem i cofaniem, historia oraz refleksje.
+Liczniki są dostępne w panelu DEV.
 Historia używa dat zapisu zaznaczeń. Refleksje i wybór przekładu są lokalne.
 Liczniki w DEV dotyczą bieżącej karty i nie wysyłają zdarzeń do PostHog.
