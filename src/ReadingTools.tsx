@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { bibleLink, editions, eventCount, events, groupWrites, readingHistory, resetEvents, type Unit, countEvent } from "./lib/reading-tools";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { editions, eventCount, events, groupWrites, readingHistory, resetEvents, type Unit, countEvent } from "./lib/reading-tools";
 import { shiftDate } from "./lib/personal-tempo";
 import { formatPolishDate } from "./lib/schedule";
 import type { Flags } from "./UxSwitches";
@@ -8,41 +8,31 @@ import { readingUnits } from "./lib/reading-tools";
 
 type Track = (event: Parameters<typeof countEvent>[0]) => void;
 
-export function BibleDialog({ labels, track, close }: { labels: string[]; track: Track; close: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useLayoutEffect(() => { dialog.current?.showModal(); }, []);
-  return <dialog ref={dialog} className="ux-panel bible-dialog" aria-labelledby="bible-dialog-title" onClose={close}>
-    <header className="ux-line">
-      <h2 id="bible-dialog-title">Otwórz Biblię</h2>
-      <button type="button" className="small-button" onClick={() => dialog.current?.close()}>Zamknij</button>
-    </header>
-    <BibleLinks labels={labels} track={track} />
-  </dialog>;
+export function BibleSettings({ version, onChange }: { version: string; onChange: (version: string) => void }) {
+  return <label className="settings-bible">Przekład Biblii
+    <select value={version} onChange={event => onChange(event.target.value)}>
+      {Object.entries(editions).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+    </select>
+  </label>;
 }
 
-function BibleLinks({ labels, track }: { labels: string[]; track: Track }) {
-  const [version, setVersion] = useState(() => {
-    try { return localStorage.getItem("reading-bible-edition") || "2095"; } catch { return "2095"; }
-  });
-  const [message, setMessage] = useState("");
-  return <section className="reading-tool" aria-label="Otwórz Biblię">
-    <label>Przekład <select value={version} onChange={event => {
-      const next = event.target.value;
-      setVersion(next);
-      try { localStorage.setItem("reading-bible-edition", next); } catch { /* The in-memory choice still works. */ }
-    }}>{Object.entries(editions).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
-    <ul>{[...new Set(labels)].map(label => {
-      const href = bibleLink(label, version);
-      return <li key={label}>
-        {href ? <a href={href} target="_blank" rel="noopener noreferrer" onClick={() => track("bible_opened")}>{label} ↗</a> : <span>{label}</span>}
-        <button className="link-button" aria-label={"Kopiuj " + label} onClick={async () => {
-          try { await navigator.clipboard.writeText(label); setMessage("Skopiowano " + label); }
-          catch { setMessage("Zaznacz i skopiuj oznaczenie ręcznie."); }
-        }}>Kopiuj</button>
-      </li>;
-    })}</ul>
-    <span role="status">{message}</span>
-  </section>;
+export function PortionCheckbox({ total, done, disabled, change }: {
+  total: number; done: number; disabled: boolean; change: (completed: boolean) => void;
+}) {
+  const box = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (box.current) box.current.indeterminate = done > 0 && done < total;
+  }, [done, total]);
+  return <label className="portion-checkbox" title="Cała porcja">
+    <input ref={box} type="checkbox" aria-label="Cała porcja"
+      checked={total > 0 && done === total} disabled={disabled || total === 0}
+      onChange={event => {
+        const completed = event.currentTarget.checked;
+        // The visual state follows persisted marks even during a partial failure.
+        event.currentTarget.indeterminate = done > 0 && done < total;
+        change(completed);
+      }} />
+  </label>;
 }
 
 export function BatchProgress({ units, disabled, save, track }: {

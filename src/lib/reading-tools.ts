@@ -15,6 +15,17 @@ export const editions = {
   "138": "YouVersion · UBG", "3490": "YouVersion · Biblia Warszawska",
 };
 
+export const defaultBibleEdition = "138";
+export const bibleEditionKey = "reading-bible-edition";
+
+export function readBibleEdition() {
+  try {
+    const saved = localStorage.getItem(bibleEditionKey);
+    if (saved && Object.hasOwn(editions, saved)) return saved;
+  } catch { /* The default remains available without local storage. */ }
+  return defaultBibleEdition;
+}
+
 function reference(label: string) {
   const match = label.trim().match(/^([1-3]?\s*\p{L}+)\s+(\d{1,3})(?:[,:]\s*\d+[a-c]?(?:[-–]\d+[a-c]?)?)?$/u);
   if (!match || !Number(match[2]) || +match[2] > 150) return;

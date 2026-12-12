@@ -1,5 +1,5 @@
-import { BibleDialog, PlanReadingTools } from "./ReadingTools";
-import { countEvent } from "./lib/reading-tools";
+import { BibleSettings, PlanReadingTools, PortionCheckbox } from "./ReadingTools";
+import { bibleEditionKey, bibleLink, countEvent, defaultBibleEdition, readBibleEdition } from "./lib/reading-tools";
 import { UxContext, useSwitches, useUx } from "./UxSwitches";
 import { AccessChecklist, AdminOverview, Community, type Shortcut } from "./GroupOverview";
 import { PlanFinish, ReturnChoices, StageNote } from "./ReadingStages";
@@ -2067,6 +2067,11 @@ export function Dashboard({
   readingTitle?: ReactNode;
 }) {
   const { values, controls } = useSwitches(group);
+  const [bibleEdition, setBibleEdition] = useState(readBibleEdition);
+  function changeBibleEdition(version: string) {
+    setBibleEdition(version);
+    try { localStorage.setItem(bibleEditionKey, version); } catch { /* The in-memory choice still works. */ }
+  }
   const [tab, updateTab] = useState<Tab>(readTab);
   const [settingsPage, setSettingsPage] = useState<SettingsPage>(initialSettingsPage ?? "overview");
   const [requestedReading, setRequestedReading] = useState<{ dayId: string }>();
@@ -2276,6 +2281,7 @@ export function Dashboard({
             actions={{ resume, reminders: () => shortcut("reminders"), history: () => setTab("plan"),
               create: () => onPlanEntry?.("create"), join: () => onPlanEntry?.("join") }}
             member={member}
+            bibleEdition={bibleEdition}
             onboardingOffer={Boolean(onboarding.offer && !onboarding.blocked)}
             onToggle={toggle}
             onError={setProgressError}
@@ -2304,6 +2310,7 @@ export function Dashboard({
         )}
         {tab === "settings" && (
           <SettingsView
+            bibleSettings={values.bibleLinks ? <BibleSettings version={bibleEdition} onChange={changeBibleEdition} /> : undefined}
             credentials={credentials}
             group={visibleGroup}
             member={member}
@@ -2352,9 +2359,10 @@ export function TodayView({
   onWaitForSegments,
   savingProgress = false,
   requestedReading,
-  readingTitle, actions, onboardingOffer = false,
+  readingTitle, actions, onboardingOffer = false, bibleEdition = defaultBibleEdition,
 }: {
   onboardingOffer?: boolean;
+  bibleEdition?: string;
   actions?: { resume: () => Promise<void>; reminders: () => void; history: () => void; create: () => void; join: () => void };
   group: Group;
   credentials: Credentials;
@@ -2372,8 +2380,6 @@ export function TodayView({
   const track = (event: Parameters<typeof countEvent>[0]) => {
     if (flags.readingAnalytics) countEvent(event);
   };
-  const [bible, setBible] = useState<{ labels: string[]; trigger: HTMLButtonElement }>();
-  useEffect(() => { if (!active || !flags.bibleLinks) setBible(undefined); }, [active, flags.bibleLinks]);
   const [recoveryDetailsOpen, setRecoveryDetailsOpen] = useState(false);
   const recoveryTrigger = useRef<HTMLButtonElement>(null);
   const today = todayIso();
@@ -2698,6 +2704,33 @@ export function TodayView({
       else await save();
     } finally { if (activeView.current) setRecoveryBusy(false); }
   }
+  async function setPortionCompleted(completed: boolean) {
+    if (!active || !displayedDay || !promptReady || !chaptersReady || finalWrite.current || savingProgress || recoveryBusy) return;
+    startupPositionSettled.current = true;
+    await saveFinalReading("portion", async () => {
+      try {
+        if (useRecoveryView && currentPortion && !dailyPortion) {
+          localStorage.setItem(portionKey, JSON.stringify(currentPortion));
+          setDailyPortion(currentPortion);
+        }
+        for (const [segmentId, chapters] of Object.entries(displayedChapters)) {
+          if (!activeView.current) return;
+          const changed = chapters.filter(chapter => chapter.completed !== completed).map(chapter => chapter.index);
+          if (changed.length) await onToggle(segmentId, completed, false, changed);
+        }
+        if (activeView.current && displayedExtra && extraComplete !== completed) {
+          await onToggle(displayedExtra.segmentId, completed, false, [displayedExtra.chapterIndex]);
+          if (isRecoveryPortion && extra) {
+            const reading = { reading: extra, completed };
+            setDailyReading(reading);
+            localStorage.setItem(dailyKey, JSON.stringify(reading));
+          }
+        }
+      } catch {
+        if (activeView.current) onError("Nie udało się zapisać całej porcji. Sprawdź zaznaczenia i spróbuj ponownie.");
+      }
+    });
+  }
   async function toggleDisplayedSegment(segmentId: string, chapterIndex?: number) {
     if (finalWrite.current) return;
     startupPositionSettled.current = true;
@@ -2890,9 +2923,15 @@ export function TodayView({
           afterSchedule={home.scheduleEnded && !home.planComplete}
           chapters={displayedChapters} splitChapters={splitChapters}
           pendingReading={finalReadingId} disabled={Boolean(finalReadingId)}
-          onOpenBible={flags.bibleLinks ? (labels, trigger) => setBible({ labels, trigger }) : undefined}
+          bibleEdition={flags.bibleLinks ? bibleEdition : undefined}
+          onBibleOpened={() => track("bible_opened")}
           header={<header className="reading-card-head">
-            <time dateTime={displayedDay.date}>{new Intl.DateTimeFormat("pl-PL", { weekday: "short", day: "numeric", month: "long" }).format(new Date(`${displayedDay.date}T12:00:00`))}</time>
+            <div className="reading-head-date">
+              {flags.portionCheckbox && <PortionCheckbox total={portionTotal} done={portionDone}
+                disabled={!promptReady || !chaptersReady || savingProgress || !!finalReadingId || recoveryBusy}
+                change={completed => { void setPortionCompleted(completed); }} />}
+              <time dateTime={displayedDay.date}>{new Intl.DateTimeFormat("pl-PL", { weekday: "short", day: "numeric", month: "long" }).format(new Date(`${displayedDay.date}T12:00:00`))}</time>
+            </div>
             <div className="reading-head-actions">
               {showReturn && <button type="button" className="reading-return" aria-label="Wróć do swojego miejsca"
                 disabled={Boolean(finalReadingId)}
@@ -2921,10 +2960,6 @@ export function TodayView({
         <button type="button" aria-label="Następne" disabled={Boolean(finalReadingId) || displayedIndex >= navigationDays.length - 1} onClick={() => selectDay(displayedIndex + 1)}><Icon name="right" size={18} /></button>
       </nav>}
       {flags.focus && summary}
-      {active && flags.bibleLinks && bible && <BibleDialog labels={bible.labels} track={track} close={() => {
-        setBible(undefined);
-        bible.trigger.focus();
-      }} />}
       <RecoveryPrompt credentials={credentials} overdue={week.overdueReadings} enabled={recoveryActive || home.planComplete}
         ready={promptReady} active={active && !allowChoices} open={recoveryDetailsOpen} example={previewPortions[0]}
         onOpen={() => setRecoveryDetailsOpen(true)} onClose={closeRecoveryDetails} onEnable={() => changeRecovery(today)} />
@@ -3198,7 +3233,7 @@ function SettingsRow({ label, note, icon, target, onClick, dialog, disabled, dan
 
 function SettingsView({
   credentials, group, member, onLeave, planPicker, planName, page: requestedPage, onNavigate, onRemove, onRoleChange, busyMember,
-  onProfileSync, theme, onThemeChange, savingProgress, onReplace,
+  onProfileSync, theme, onThemeChange, savingProgress, onReplace, bibleSettings,
 }: {
   credentials: Credentials;
   group: Group;
@@ -3206,6 +3241,7 @@ function SettingsView({
   onLeave: () => void;
   planPicker?: ReactNode;
   planName?: ReactNode;
+  bibleSettings?: ReactNode;
   page: SettingsPage;
   onNavigate: (page: SettingsPage) => void;
   onRemove: (person: Member) => void;
@@ -3342,6 +3378,7 @@ function SettingsView({
           </div>
         </section>}
         {page === "app" && <section className="settings-card settings-app-options">
+          {bibleSettings}
           <div role="group" aria-labelledby="settings-theme-label">
             <h3 id="settings-theme-label">Motyw</h3>
             <div className="simple-segmented settings-theme-options">
@@ -3432,7 +3469,8 @@ export function DayCard({
   disabled = false,
   chapters,
   splitChapters = false,
-  onOpenBible,
+  bibleEdition,
+  onBibleOpened,
 }: {
   header?: ReactNode;
   restDay?: boolean;
@@ -3444,7 +3482,8 @@ export function DayCard({
   onToggle: (segmentId: string, chapterIndex?: number) => Promise<void>;
   chapters?: Record<string, { label: string; index: number; completed: boolean }[]>;
   splitChapters?: boolean;
-  onOpenBible?: (labels: string[], trigger: HTMLButtonElement) => void;
+  bibleEdition?: string;
+  onBibleOpened?: () => void;
   extraReading?: {
     reading: RecoveryReading;
     completed: boolean;
@@ -3472,14 +3511,14 @@ export function DayCard({
             completed={chapter.completed}
             disabled={disabled}
             pending={pendingReading === segment.id || pendingReading === `${segment.id}:${chapter.index}`}
-            onOpenBible={onOpenBible && (trigger => onOpenBible([chapter.label], trigger))}
+            bibleEdition={bibleEdition} onBibleOpened={onBibleOpened}
             onToggle={() => onToggle(segment.id, chapter.index)}
           />
         )) : [<ReadingRow key={segment.id} label={segment.label} section={segment.section}
           completed={Boolean(progress[segment.id])} disabled={disabled} pending={pendingReading === segment.id}
           detail={chapters?.[segment.id]?.some(chapter => chapter.completed) && !progress[segment.id]
             ? `Przeczytano ${chapters[segment.id].filter(chapter => chapter.completed).length} z ${chapters[segment.id].length} części` : undefined}
-          onOpenBible={onOpenBible && (trigger => onOpenBible(chapters?.[segment.id]?.map(chapter => chapter.label) ?? readingChapters(segment), trigger))}
+          bibleEdition={bibleEdition} onBibleOpened={onBibleOpened}
           onToggle={() => onToggle(segment.id)} />])}
         {extraReading && (
           <ReadingRow
@@ -3488,7 +3527,7 @@ export function DayCard({
             completed={extraReading.completed}
             disabled={disabled || extraReading.disabled}
             pending={pendingReading === "extra"}
-            onOpenBible={onOpenBible && (trigger => onOpenBible([extraReading.reading.label], trigger))}
+            bibleEdition={bibleEdition} onBibleOpened={onBibleOpened}
             onToggle={extraReading.onToggle}
             isExtra
           />
@@ -3507,9 +3546,11 @@ function ReadingRow({
   isExtra = false,
   pending = false,
   detail,
-  onOpenBible,
+  bibleEdition,
+  onBibleOpened,
 }: {
-  onOpenBible?: (trigger: HTMLButtonElement) => void;
+  bibleEdition?: string;
+  onBibleOpened?: () => void;
   label: string;
   section: string;
   completed: boolean;
@@ -3519,7 +3560,8 @@ function ReadingRow({
   pending?: boolean;
   detail?: string;
 }) {
-  if (onOpenBible) return <div className={`reading-entry ${completed ? "checked" : ""} ${isExtra ? "reading-extra" : ""}`}>
+  const href = bibleEdition && bibleLink(label, bibleEdition);
+  if (bibleEdition) return <div className={`reading-entry ${completed ? "checked" : ""} ${isExtra ? "reading-extra" : ""}`}>
     <button type="button" className="reading-mark" disabled={disabled}
       aria-label={`Zaznacz postęp · ${label}`} aria-pressed={completed} aria-busy={pending || undefined}
       onClick={() => { void onToggle().catch(() => undefined); }}>
@@ -3528,12 +3570,12 @@ function ReadingRow({
           : completed && <Icon name="check" size={16} />}
       </span>
     </button>
-    <button type="button" className="reading-passage" aria-haspopup="dialog"
-      onClick={event => onOpenBible(event.currentTarget)}>
+    <div className="reading-passage">
       {isExtra && <small className="reading-extra-label"><Icon name="plus" size={12} />{section} · 1 rozdział</small>}
-      <strong>{label}</strong>
+      {href ? <a href={href} target="_blank" rel="noopener noreferrer" onClick={onBibleOpened}><strong>{label}</strong></a>
+        : <strong>{label}</strong>}
       {detail && <small>{detail}</small>}
-    </button>
+    </div>
   </div>;
   return (
     <button

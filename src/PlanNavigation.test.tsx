@@ -231,7 +231,7 @@ it("switches each experience locally without changing the displayed reading, pro
   localStorage.setItem("reading-dev-ux-v1", "broken");
   await renderComparison(group);
   const controls = container.querySelectorAll<HTMLInputElement>('.ux-panel [role="switch"]');
-  expect(controls).toHaveLength(14);
+  expect(controls).toHaveLength(15);
   expect([...controls].every(c => c.checked)).toBe(true);
   expect(container.querySelector(".ux-note")?.textContent).toContain("Zaczynamy");
   await click(container.querySelector('[aria-label="Jedna sugestia na ekranie"]')!);
@@ -319,28 +319,18 @@ it("exposes the reading tools independently and keeps reflections with their fra
   await renderComparison(comparisonGroup(false));
   expect(container.querySelector('.reading-home .reading-tool')).toBeNull();
   expect(container.querySelector('.ux-panel summary')?.textContent).toBe("Liczniki zdarzeń DEV");
-  expect(container.querySelector('a[href*="GEN.1"]')).toBeNull();
-  const passage = button("Rdz 1");
-  const mark = button("Zaznacz postęp · Rdz 1");
-  const descriptors = Object.getOwnPropertyDescriptors(HTMLDialogElement.prototype);
-  Object.defineProperties(HTMLDialogElement.prototype, {
-    showModal: { configurable: true, value(this: HTMLDialogElement) { this.open = true; } },
-    close: { configurable: true, value(this: HTMLDialogElement) { this.open = false; this.dispatchEvent(new Event("close")); } },
-  });
-  try {
-    await click(passage);
-    expect(container.querySelector('dialog[open] a[href*="GEN.1"]')).toBeTruthy();
-    expect(mark.getAttribute("aria-pressed")).toBe("false");
-    await click(button("Zamknij"));
-    expect(container.querySelector(".bible-dialog")).toBeNull();
-    expect(document.activeElement).toBe(passage);
-  } finally {
-    Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
-    Reflect.deleteProperty(HTMLDialogElement.prototype, "close");
-    for (const method of ["showModal", "close"]) {
-      if (descriptors[method]) Object.defineProperty(HTMLDialogElement.prototype, method, descriptors[method]);
-    }
-  }
+  const passage = () => container.querySelector<HTMLAnchorElement>('.reading-passage a')!;
+  expect(passage().href).toBe("https://www.bible.com/pl/bible/138/GEN.1");
+  expect(passage().target).toBe("_blank");
+  expect(button("Zaznacz postęp · Rdz 1").getAttribute("aria-pressed")).toBe("false");
+  await click(button("Ustawienia"));
+  await click(button("Aplikacja"));
+  const edition = container.querySelector<HTMLSelectElement>(".settings-bible select")!;
+  expect(edition.value).toBe("138");
+  await act(async () => { edition.value = "2095"; edition.dispatchEvent(new Event("change", { bubbles: true })); });
+  expect(localStorage.getItem("reading-bible-edition")).toBe("2095");
+  await click(button("Czytaj"));
+  expect(passage().href).toBe("https://www.bible.com/pl/bible/2095/GEN.1");
   await click(button("Plan"));
   expect(container.querySelector(".plan-reading-tools")?.textContent).toContain("Szybkie uzupełnianie postępu");
   expect(container.querySelector(".plan-reading-tools")?.textContent).toContain("Moja historia czytania");

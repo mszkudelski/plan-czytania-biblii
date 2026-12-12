@@ -695,7 +695,7 @@ test('UX comparisons are independent, keep the same card and work through both f
   await expect(page.locator('.ux-security')).toHaveCount(0);
   await expect(page.locator('.ux-note')).toContainText('Zaczynamy');
   await page.locator('.ux-switch').click();
-  await expect(page.getByRole('switch')).toHaveCount(14);
+  await expect(page.getByRole('switch')).toHaveCount(15);
   await page.getByText('Przed · wyłącz wszystkie').click();
   await page.getByRole('switch', { name: 'Czytanie na pierwszym miejscu' }).check();
   await page.getByText('Gotowe', { exact: true }).click();
@@ -769,20 +769,27 @@ test('DEV batch preview saves and undoes only new marks through the plan API', a
   await expectSaved(request, session, ['t0a']);
 });
 
-test('clicking the passage opens its Bible link and keeps the separate progress mark untouched', async ({ request, page }) => {
-  const session = await timeline(request, 'ux-bible', [0, 1]);
+test('a passage links directly to the chosen translation and the portion box saves every fragment', async ({ request, page }) => {
+  const session = await timeline(request, 'ux-bible-portion', [0, 1]);
   await page.setViewportSize({ width: 390, height: 844 });
   await openPlan(page, session);
   await page.goto('/?ux=test');
-  const passage = page.getByRole('button', { name: 'Rdz 1', exact: true });
-  await passage.click();
-  const dialog = page.getByRole('dialog', { name: 'Otwórz Biblię' });
-  await expect(dialog.getByRole('link', { name: /Rdz 1/ })).toHaveAttribute('href', /\/GEN\.1$/);
-  await expect(dialog.getByRole('link', { name: /Mt 1/ })).toHaveCount(0);
-  await page.keyboard.press('Escape');
-  await expect(dialog).toHaveCount(0);
-  await expect(passage).toBeFocused();
+  const passage = page.getByRole('link', { name: 'Rdz 1', exact: true });
+  await expect(passage).toHaveAttribute('href', 'https://www.bible.com/pl/bible/138/GEN.1');
+  await expect(passage).toHaveAttribute('target', '_blank');
+  await tab(page, 'Ustawienia').click();
+  await page.getByRole('button', { name: /^Aplikacja/ }).click();
+  await page.getByLabel('Przekład Biblii').selectOption('3490');
+  await tab(page, 'Czytaj').click();
+  await expect(passage).toHaveAttribute('href', 'https://www.bible.com/pl/bible/3490/GEN.1');
   await expectSaved(request, session, []);
   await markReading(page, 'Rdz 1').click();
   await expectSaved(request, session, ['t0a']);
+  const portion = page.getByRole('checkbox', { name: 'Cała porcja' });
+  await expect(portion).toHaveJSProperty('indeterminate', true);
+  await portion.check();
+  await expect(portion).toBeChecked();
+  await expectSaved(request, session, ['t0a', 't0b']);
+  await portion.uncheck();
+  await expectSaved(request, session, []);
 });

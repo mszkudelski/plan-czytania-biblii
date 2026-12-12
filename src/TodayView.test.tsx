@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TodayView } from "./SimpleApp";
+import { allFlags, UxContext } from "./UxSwitches";
 import { createOptimisticProgressQueue } from "./lib/optimistic-progress";
 import { applyChapterProgress } from "./lib/chapter-progress";
 import { projectRecoveryPortions } from "./lib/recovery";
@@ -27,7 +28,7 @@ function plan(count = 12): Group {
     })), progress: { m: {} } };
 }
 type Pending = { id: string; completed: boolean; resolve: () => void; reject: () => void };
-function mount(initial: Group, enabled = true, ready = true, requestedReading?: { dayId: string }) {
+function mount(initial: Group, enabled = true, ready = true, requestedReading?: { dayId: string }, portionCheckbox = false) {
   if (enabled) localStorage.setItem(KEY, TODAY);
   let group = initial;
   let verified = ready;
@@ -46,10 +47,10 @@ function mount(initial: Group, enabled = true, ready = true, requestedReading?: 
     onError: () => errors.push("save failed"),
   });
   function render() {
-    root.render(<TodayView group={group} credentials={{ groupId: "g", memberId: "m", token: "test" }}
+    root.render(<UxContext.Provider value={{ ...allFlags(false), portionCheckbox }}><TodayView group={group} credentials={{ groupId: "g", memberId: "m", token: "test" }}
       requestedReading={requestedReading} member={group.members[0]} active promptReady={verified} savingProgress={queue.hasPending}
       onToggle={(id, completed, optimistic, indices, migrate) => queue.toggle(id, completed, optimistic, indices, migrate)}
-      onWaitForSegments={queue.waitForSegments} onError={message => { if (message) errors.push(message); }} />);
+      onWaitForSegments={queue.waitForSegments} onError={message => { if (message) errors.push(message); }} /></UxContext.Provider>);
   }
   return { writes, errors, render,
     refresh(value: Group, ready = true) { verified = ready; queue.replaceGroup(value); },
@@ -733,4 +734,46 @@ it("returns from an explicit notification to the first incomplete recovery porti
   await click("Wróć do swojego miejsca");
   expect(button("Rdz 3").getAttribute("aria-pressed")).toBe("false");
   expect(f.writes).toHaveLength(0);
+});
+
+it("marks only the unread chapters with the portion checkbox and supports unchecking", async () => {
+  const g = plan(2);
+  Object.assign(g.planDays[0].segments[0], { label: "Rdz 1–3", referenceVersion: 1 });
+  g.chapterProgress = { m: { s0: [0] } };
+  const f = mount(g, false, true, undefined, true);
+  await act(async () => f.render());
+  const box = () => container.querySelector<HTMLInputElement>('input[aria-label="Cała porcja"]')!;
+  expect(box().indeterminate).toBe(true);
+  await act(async () => box().click());
+  expect(box().disabled).toBe(true);
+  expect(f.writes.map(write => [write.id, write.completed])).toEqual([["s0", true]]);
+  await act(async () => f.writes[0].reject());
+  expect(box().indeterminate).toBe(true);
+  expect(f.group.chapterProgress?.m.s0).toEqual([0]);
+  await act(async () => box().click());
+  await act(async () => f.writes[1].resolve());
+  expect(box().checked).toBe(true);
+  expect(f.group.chapterProgress?.m.s0).toEqual([0, 1, 2]);
+  expect(f.group.progress.m.s1).toBeUndefined();
+  await act(async () => box().click());
+  await act(async () => f.writes[2].resolve());
+  expect(box().checked).toBe(false);
+  expect(f.group.chapterProgress?.m.s0).toEqual([]);
+});
+
+it("saves the recovery extra only after the base chapters pass", async () => {
+  const f = mount(plan(), true, true, undefined, true);
+  await act(async () => f.render());
+  const box = () => container.querySelector<HTMLInputElement>('input[aria-label="Cała porcja"]')!;
+  expect(container.querySelector(".reading-extra strong")?.textContent).toBe("Rdz 2");
+  await act(async () => box().click());
+  expect(f.writes.map(write => write.id)).toEqual(["s0"]);
+  await act(async () => f.writes[0].reject());
+  expect(f.writes).toHaveLength(1);
+  await act(async () => box().click());
+  await act(async () => f.writes[1].resolve());
+  expect(f.writes.map(write => write.id)).toEqual(["s0", "s0", "s1"]);
+  await act(async () => f.writes[2].resolve());
+  expect(box().checked).toBe(true);
+  expect(f.group.progress.m.s2).toBeUndefined();
 });
