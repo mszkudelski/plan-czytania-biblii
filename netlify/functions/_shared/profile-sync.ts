@@ -1,4 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { allowAttempt, emailSecret } from "./account";
+import { availableProviders, oauthSecret, startOAuth } from "./oauth";
 import { getStore } from "@netlify/blobs";
 import {
   mergeProfilePlans, normalizeProfileCode, PROFILE_CODE_PATTERN,
@@ -46,7 +48,7 @@ function readSecret(request: Request) {
   const prefix = COOKIE + "=";
   const secret = request.headers.get("cookie")?.split(";").map(value => value.trim())
     .find(value => value.startsWith(prefix))?.slice(prefix.length);
-  return secret && COOKIE_PATTERN.test(secret) ? secret : null;
+  return secret && COOKIE_PATTERN.test(secret.replace(/^a\./, "")) ? secret : null;
 }
 
 function response(data: unknown, status = 200, secret?: string) {
@@ -55,7 +57,7 @@ function response(data: unknown, status = 200, secret?: string) {
     headers: {
       "cache-control": "no-store",
       "x-content-type-options": "nosniff",
-      ...(secret ? { "set-cookie": `${COOKIE}=${secret}; Path=/; Max-Age=31536000; Secure; HttpOnly; SameSite=Strict` } : {}),
+      ...(secret ? { "set-cookie": `${COOKIE}=${secret}; Path=/; Max-Age=${secret.startsWith("a.") ? SESSION_SECONDS : 31536000}; Secure; HttpOnly; SameSite=Strict` } : {}),
     },
   });
 }
@@ -75,13 +77,12 @@ async function readVault(secret: string, scope: string | null) {
   return { vault, etag: entry.etag, plans: open<ProfilePlan[]>("profile", secret, vault.data) };
 }
 
-async function createVault(plans: ProfilePlan[], scope: string | null) {
-  const secret = randomBytes(32).toString("base64url");
-  const anchor = plans[0].credentials.groupId;
+async function createVault(plans: ProfilePlan[], scope: string | null,
+  secret = randomBytes(32).toString("base64url"), anchor = plans[0]?.credentials.groupId ?? "") {
   const profileKey = key("profile", secret);
-  await trackE2eResource(anchor, STORE, profileKey);
+  if (anchor) await trackE2eResource(anchor, STORE, profileKey);
   const result = await store().setJSON(profileKey, { run: scope, anchor, data: seal("profile", secret, plans) }, { onlyIfNew: true });
-  if (!result.modified) throw new Error("Cannot allocate profile");
+  if (!result.modified && !await readVault(secret, scope)) throw new Error("Cannot allocate profile");
   return secret;
 }
 
@@ -126,23 +127,77 @@ function randomCode() {
   return Array.from(randomBytes(16), byte => CODE_ALPHABET[byte & 31]).join("");
 }
 
-export async function profileSync(request: Request, action: string, verify: VerifyPlans) {
+const SESSION_SECONDS = 30 * 86400;
+type AccountSession = { run: string | null; expires: number; data: string };
+
+async function accountSession(token: string, scope: string | null) {
+  const session = await store().get(key("session", token), { type: "json" }) as AccountSession | null;
+  if (!session || session.run !== scope || session.expires <= Date.now()) return null;
+  return open<string>("session", token, session.data);
+}
+
+async function signIn(request: Request, action: string, body: Record<string, unknown>, local: ProfilePlan[], scope: string | null) {
+  let anchor = local[0]?.credentials.groupId ?? "";
+  let secret: string | null;
+  if (action === "oauth") {
+    if (scope) return problem("Logowanie niedostępne.", 403);
+    secret = await oauthSecret(request, String(body.provider), body.state, body.code).catch(() => null);
+    if (!secret) return problem("Logowanie przerwane lub wygasło. Spróbuj ponownie.", 401);
+  } else {
+    const register = action === "register";
+    const login = await emailSecret(body.email, body.password, register, scope, anchor);
+    if (!login) return register
+      ? problem("Nie udało się utworzyć konta. Sprawdź dane lub spróbuj się zalogować.", 409)
+      : problem("Nieprawidłowy e-mail lub hasło.", 401);
+    secret = login.secret;
+    anchor = login.anchor;
+  }
+  if (!await readVault(secret, scope)) await createVault([], scope, secret, anchor);
+  const snapshot = await updateVault(secret, scope, local, [], false);
+  if (snapshot instanceof Response) return snapshot;
+  const token = "a." + randomBytes(32).toString("base64url");
+  const sessionKey = key("session", token);
+  if (scope) await trackE2eResource(anchor, STORE, sessionKey);
+  const session = { run: scope, expires: Date.now() + SESSION_SECONDS * 1000, data: seal("session", token, secret) };
+  const result = await store().setJSON(sessionKey, session, { onlyIfNew: true });
+  if (!result.modified) throw new Error("Cannot allocate session");
+  return response(snapshot, 200, token);
+}
+
+export async function profileSync(request: Request, action: string, verify: VerifyPlans, ip: string) {
   if (request.method !== "POST") return problem("Nieprawidłowa operacja.", 405);
   const origin = request.headers.get("origin");
   if (origin && origin !== new URL(request.url).origin) return problem("Nieprawidłowe źródło żądania.", 403);
+  const token = readSecret(request);
+  const account = token?.startsWith("a.");
+  if (action === "providers") return response({ providers: availableProviders() });
+  if (action === "oauth-start" || ["register", "login", "oauth"].includes(action)) {
+    if (!origin || !request.headers.get("content-type")?.startsWith("application/json")) return problem("Nieprawidłowe żądanie.", 403);
+    if (!await allowAttempt(ip)) return problem("Za dużo prób. Spróbuj ponownie za 10 minut.", 429);
+    if (action === "oauth-start") {
+      const input = await request.json() as { provider?: string };
+      return startOAuth(origin, String(input?.provider)) ?? problem("Ta metoda nie jest jeszcze dostępna.", 503);
+    }
+  }
   if (action === "disconnect") {
+    if (account && token) await store().delete(key("session", token));
     return Response.json({ ok: true }, { headers: {
       "cache-control": "no-store",
       "set-cookie": `${COOKIE}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict`,
     } });
   }
-  const body = await request.json() as { plans?: unknown; choices?: unknown; code?: unknown; attemptId?: unknown } | null;
+  const body = await request.json() as Record<string, unknown> | null;
   const choices = parseChoices(body?.choices);
   if (!body || !Array.isArray(body.plans) || body.plans.length > MAX_PLANS || !choices) {
     return problem("Nieprawidłowa lista planów.");
   }
   const scope = await e2eRunHash(request);
-  const currentSecret = readSecret(request);
+  if (["register", "login", "oauth"].includes(action)) {
+    return signIn(request, action, body, await verify(body.plans, scope), scope);
+  }
+  const currentSecret = token && account ? await accountSession(token, scope) : token;
+  if (account && !currentSecret) return problem("Zaloguj się ponownie.", 401);
+  if (account && action !== "sync") return problem("Najpierw wyloguj się z konta.", 409);
 
   if (action === "sync") {
     if (!currentSecret) return problem("To urządzenie nie jest połączone.", 401);

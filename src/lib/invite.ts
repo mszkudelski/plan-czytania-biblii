@@ -23,7 +23,7 @@ function decode<T>(payload: string): T | null {
   }
 }
 
-export function createJoinLink(credentials: Credentials) {
+export function createJoinLink(credentials: Credentials | JoinInvite) {
   if (!credentials.inviteToken) {
     throw new Error("Brakuje tokenu zaproszenia.");
   }

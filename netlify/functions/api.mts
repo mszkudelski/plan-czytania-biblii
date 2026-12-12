@@ -1056,7 +1056,7 @@ async function dispatch(request: Request, context: Context) {
     }
 
     if (route[0] === "profile-sync" && route.length === 2) {
-      return await profileSync(request, route[1], verifiedProfilePlans);
+      return await profileSync(request, route[1], verifiedProfilePlans, context.ip ?? "local");
     }
 
     if (request.method === "GET" && route.join("/") === "notifications/config") {

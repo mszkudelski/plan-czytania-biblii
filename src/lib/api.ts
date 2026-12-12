@@ -150,7 +150,7 @@ export function savePlanList(plans: SavedPlan[]) {
   localStorage.setItem(SAVED_PLANS_KEY, JSON.stringify(plans));
 }
 
-function profileRequest<T>(action: string, data?: object) {
+export function profileRequest<T>(action: string, data?: object) {
   return request<T>("/profile-sync/" + action, { method: "POST", body: JSON.stringify(data ?? {}) });
 }
 

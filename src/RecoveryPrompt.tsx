@@ -67,7 +67,7 @@ export default function RecoveryPrompt({ credentials, overdue, enabled, ready, a
   }
   const candidate = Boolean(active && ready && loaded && preference && !dismissed && !open && queue.recoveryAllowed &&
     shouldSuggestRecovery(overdue, enabled, preference));
-  const offered = usePromptOffer("recovery", candidate);
+  const offered = usePromptOffer("recovery", active && ready && available && !loaded ? null : candidate);
   const showNotice = offered && candidate;
   return <>
     {busy && <span role="status" className="recovery-save-status">Zapisuję wybór…</span>}

@@ -52,3 +52,12 @@ describe("onboarding visits and prompt priority", () => {
     expect(devicePromptAllowed(postponeDevicePrompt(first, NOW + WEEK), NOW + 365 * 86400000)).toBe(false);
   });
 });
+
+it("offers an account only after higher priority prompts and respects a consumed visit", () => {
+  expect(nextPrompt({ account: true, recovery: null }, visit)).toBeNull();
+  expect(nextPrompt({ account: true, recovery: true }, visit)).toBe("recovery");
+  expect(nextPrompt({ account: true, recovery: false }, visit)).toBe("account");
+  const claimed = parseVisit(JSON.stringify({ ...visit, offered: ["account"] }));
+  expect(claimed).not.toBeNull();
+  expect(nextPrompt({ account: true }, claimed!)).toBeNull();
+});

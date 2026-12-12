@@ -85,3 +85,38 @@ test('pairs existing device profiles, resolves a conflicting member and synchron
     await mobile.close();
   }
 });
+
+test('a guest can decline sign-in, join, register later and restore the same membership after logout', async ({ page, request }) => {
+  const plan = await createPlan(request, 'account');
+  await page.goto(joinPath(plan));
+  const entry = page.getByRole('button', { name: 'Zaloguj się lub załóż konto', exact: true });
+  await expect(page.getByText('Możesz dołączyć bez konta.')).toBeVisible();
+  await entry.click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Kontynuuj bez konta' }).click();
+  await page.getByLabel('Twoje imię', { exact: true }).fill('E2E Gość');
+  await page.getByRole('button', { name: 'Dołącz jako nowa osoba', exact: true }).click();
+  const title = page.getByRole('heading', { name: plan.group.name, exact: true });
+  await expect(title).toBeVisible();
+  const memberId = () => page.evaluate(() => JSON.parse(localStorage.getItem('plan-czytania-biblii-credentials')).memberId);
+  const original = await memberId();
+  await openSettings(page, 'Zaloguj się lub załóż konto');
+  await dialog.getByRole('button', { name: 'Załóż konto', exact: true }).click();
+  const email = crypto.randomUUID() + '@example.invalid';
+  const password = crypto.randomUUID();
+  const fill = async () => {
+    await dialog.getByLabel('E-mail').fill(email);
+    await dialog.getByLabel(/Hasło/).fill(password);
+  };
+  await fill();
+  await dialog.getByRole('button', { name: 'Utwórz konto' }).click();
+  await page.getByRole('button', { name: 'Moje konto', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Wyloguj się z konta' }).click();
+  await expect(page.getByRole('button', { name: 'Utwórz plan', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('plan-czytania-biblii-credentials'))).toBeNull();
+  await entry.click();
+  await fill();
+  await dialog.getByRole('button', { name: 'Zaloguj się', exact: true }).click();
+  await expect(title).toBeVisible();
+  expect(await memberId()).toBe(original);
+});

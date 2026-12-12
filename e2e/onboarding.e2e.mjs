@@ -224,3 +224,23 @@ test('enabling from onboarding saves 8:00 and explains that the hour can be chan
   }
 });
 });
+
+test('returning reader can dismiss the account offer permanently and keep reading', async ({ page, request }) => {
+  const plan = inputPlan('account-offer');
+  plan.startDate = TODAY;
+  plan.planDays = [{ ...plan.planDays[0], date: TODAY }];
+  const response = await request.post('/api/groups', { data: plan });
+  expect(response.status()).toBe(201);
+  const session = await response.json();
+  await openPlan(page, session);
+  const offer = page.getByRole('complementary', { name: 'Propozycja założenia konta' });
+  await expect(offer).toBeVisible();
+  await expectFloatingPopup(page, offer);
+  await offer.getByRole('button', { name: 'Czytaj bez konta' }).click();
+  await page.clock.setSystemTime(new Date(NOW.getTime() + 31 * 60000));
+  await page.reload();
+  await expect(reading(page, 'Rdz 1')).toBeVisible();
+  await expect(offer).toBeHidden();
+  await reading(page, 'Rdz 1').click();
+  await expectSaved(request, session, ['s0']);
+});

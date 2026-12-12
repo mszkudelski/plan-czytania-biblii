@@ -3,8 +3,9 @@ import { AccessChecklist, AdminOverview, Community, type Shortcut } from "./Grou
 import { PlanFinish, ReturnChoices, StageNote } from "./ReadingStages";
 import { getRecoveryEstimate } from "./lib/reading-home";
 import { refreshMembers, resumeAtGroup } from "./lib/api";
+import Account, { ACCOUNT_KEY, useAccount, type readOAuthReturn } from "./Account";
 import ProfileSyncSetup from "./ProfileSyncSetup";
-import { setPlanHidden, useProfileSync } from "./useProfileSync";
+import { devicePlans, setPlanHidden, useProfileSync } from "./useProfileSync";
 import type { ProfileSnapshot } from "./lib/profile-sync";
 import PersonalTempoSettings, { personalTempoSummary } from "./PersonalTempoSettings";
 import { projectPersonalTempo } from "./lib/personal-tempo";
@@ -37,6 +38,9 @@ import {
   ApiError,
   clearCredentials,
   clearSession,
+  disconnectProfileDevice,
+  savePlanList,
+  syncProfilePlans,
   createGroup,
   createSessionTransfer,
   ensureInvite,
@@ -290,7 +294,7 @@ function QrCode({ value, label }: { value: string; label: string }) {
   return <img className="qr-code" src={source} alt={label} />;
 }
 
-export default function SimpleApp() {
+export default function SimpleApp({ callback }: { callback?: ReturnType<typeof readOAuthReturn> }) {
   const [theme, setTheme] = useState<Theme>(() => {
     const saved = localStorage.getItem("plan-czytania-biblii-theme");
     if (saved === "light" || saved === "dark") return saved;
@@ -605,6 +609,36 @@ export default function SimpleApp() {
     }
   }
 
+  function login(snapshot: ProfileSnapshot) {
+    for (const plan of snapshot.plans) setPlanHidden(plan.credentials.groupId, false);
+    const plans = profileSync.connect(snapshot);
+    if (snapshot.conflicts.length) {
+      setProfileScreen("start");
+    } else if (!joinInvite && !activeCredentials.current && plans[0]) {
+      openSavedPlan(plans[0]);
+    }
+  }
+
+  async function logout(force: boolean) {
+    const local = devicePlans();
+    if (!force) {
+      const snapshot = await syncProfilePlans(local);
+      if (local.some(plan => !snapshot.plans.some(({ credentials }) =>
+        credentials.groupId === plan.groupId && credentials.memberId === plan.memberId))) {
+        throw new ApiError("Nie wszystkie plany są na koncie. Sprawdź dostęp i wybierz profile w synchronizacji planów.", 409);
+      }
+    }
+    await sessionWrite.current;
+    await clearSession();
+    await disconnectProfileDevice();
+    profileSync.disconnect();
+    for (const plan of local) clearCachedGroup(plan.groupId);
+    clearCredentials();
+    savePlanList([]);
+    localStorage.removeItem(ACCOUNT_KEY);
+    window.location.replace("/");
+  }
+
   const canResumeInvite = Boolean(
     joinInvite && credentials?.groupId === joinInvite.groupId,
   );
@@ -750,9 +784,12 @@ export default function SimpleApp() {
 
   return (
     <Onboarding credentials={credentials} group={group} ready={groupVerified && !refreshing && !syncMessage}>
-      <InstallApp />
-      <ReminderPrompt key={credentials ? `${credentials.groupId}:${credentials.memberId}` : ""} credentials={credentials} />
-      {content}
+      <Account callback={callback} invite={joinInvite} linked={profileSync.linked} syncError={profileSync.error}
+        onLogin={login} onLogout={logout}>
+        <InstallApp />
+        <ReminderPrompt key={credentials ? `${credentials.groupId}:${credentials.memberId}` : ""} credentials={credentials} />
+        {content}
+      </Account>
     </Onboarding>
   );
 }
@@ -1181,6 +1218,7 @@ function JoinSetup({
   theme: Theme;
   onThemeChange: (theme: Theme) => void;
 }) {
+  const account = useAccount();
   const [name, setName] = useState(currentName ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -1240,6 +1278,12 @@ function JoinSetup({
           <ThemeToggle theme={theme} onChange={onThemeChange} />
         </div>
         <h1>Dołącz do planu</h1>
+        <div className="account-entry">
+          {!account.method && <span>Możesz dołączyć bez konta.</span>}
+          <button type="button" className="link-button" disabled={busy} onClick={account.open}>
+            {account.method ? "Moje konto" : "Zaloguj się lub załóż konto"}
+          </button>
+        </div>
         {invitedGroup && firstDate && <section className="join-plan-summary" aria-label="Plan z zaproszenia">
           <strong>{invitedGroup.name}</strong><span>{formatFrequency(invitedGroup.frequency)}</span>
           <p>{firstDate < today ? "Pierwsze czytanie" : "Zaczynamy"} <time dateTime={firstDate}>{formatPolishDate(firstDate, "shortYear")}</time>.</p>
@@ -1636,6 +1680,7 @@ function LandingPage({
   theme: Theme;
   onThemeChange: (theme: Theme) => void;
 }) {
+  const account = useAccount();
   return (
     <main className="landing-page">
       <div className="landing-shell">
@@ -1661,7 +1706,13 @@ function LandingPage({
               Dołącz do istniejącego planu
             </button>
           </div>
-          {onProfileSync && <button type="button" className="link-button landing-transfer" onClick={onProfileSync}>
+          <div className="account-entry">
+            {!account.method && <span>Możesz zacząć bez konta.</span>}
+            <button type="button" className="link-button" onClick={account.open}>
+              {account.method ? "Moje konto" : "Zaloguj się lub załóż konto"}
+            </button>
+          </div>
+          {onProfileSync && !account.method && <button type="button" className="link-button landing-transfer" onClick={onProfileSync}>
             Synchronizacja planów
           </button>}
           <button type="button" className="link-button landing-transfer" onClick={() => onChoose("transfer")}>
@@ -3124,6 +3175,7 @@ function SettingsView({
 }) {
   const adminPage = requestedPage === "groupPlan" || requestedPage === "members";
   const page = adminPage && !member.isAdmin ? "overview" : requestedPage;
+  const account = useAccount();
   const onOverview = page === "overview";
   const parent = page === "transfer" || page === "recovery" || page === "logout" ? "access" : "overview";
   const onboarding = useOnboarding();
@@ -3175,6 +3227,9 @@ function SettingsView({
             <h2 id="settings-access-title">Plany, urządzenia i aplikacja</h2>
             <div className="settings-card settings-menu">
               {planPicker && <div className="settings-plan-picker">{planPicker}</div>}
+              <SettingsRow label={account.method ? "Moje konto" : "Zaloguj się lub załóż konto"}
+                note={account.method || "Twoje plany i postępy na różnych urządzeniach"}
+                icon="group" dialog onClick={account.open} disabled={savingProgress} />
               <SettingsRow label={settingsTitles.access} note="Połącz urządzenie, odzyskaj dostęp lub wyloguj się" icon="devices"
                 target="access" onClick={() => onNavigate("access")} />
               <SettingsRow label={settingsTitles.app} note={onboarding.installAvailable ? "Motyw i dodawanie do ekranu głównego" : "Motyw jasny lub ciemny"} icon="settings"

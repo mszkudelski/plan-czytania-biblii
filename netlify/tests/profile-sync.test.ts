@@ -19,6 +19,7 @@ vi.mock("@netlify/blobs", () => ({
       return options?.type === "json" ? JSON.parse(value) : value;
     }
     return {
+      delete: async (key: string) => memory.blobs.delete(full(key)),
       get: async (key: string, options?: { type?: string }) => {
         const entry = memory.blobs.get(full(key));
         return entry ? readData(entry.value, options) : null;
@@ -141,4 +142,77 @@ it("updates the shared invitation only when the enrolled administrator proves th
   expect(synced.plans[0].credentials.inviteToken).toBe(updated.inviteToken);
   const old = await json<ProfileSnapshot>(post("profile-sync/sync", { plans: [owner] }, cookie));
   expect(old.plans[0].credentials.inviteToken).toBe(updated.inviteToken);
+});
+
+it("registers an email, restores only verified plans and revokes only the signed-out device", async () => {
+  const plan = await makePlan("E2E account");
+  const invalid = await makePlan("Private");
+  const data = { email: "Reader@example.org", password: crypto.randomUUID(), plans: [plan, { ...invalid, token: "wrong" }] };
+  const path = "profile-sync/";
+  expect((await post(path + "register", data, "", "https://other.example")).status).toBe(403);
+  expect((await post(path + "register", { ...data, password: "short" })).ok).toBe(false);
+  const created = await post(path + "register", data);
+  expect(created.status).toBe(200);
+  const first = readCookie(created);
+  expect((await post(path + "register", data)).status).toBe(409);
+  expect((await post(path + "login", { ...data, password: crypto.randomUUID() })).status).toBe(401);
+  const login = await post(path + "login", { ...data, email: data.email.toLowerCase(), plans: [] });
+  const second = readCookie(login);
+  expect(second).not.toBe(first);
+  expect((await json<ProfileSnapshot>(login)).plans.map(p => p.credentials.memberId)).toEqual([plan.memberId]);
+  expect((await post(path + "disconnect", {}, first)).ok).toBe(true);
+  expect((await post(path + "sync", { plans: [] }, first)).status).toBe(401);
+  expect((await post(path + "sync", { plans: [] }, second)).status).toBe(200);
+  for (const [key, blob] of memory.blobs) {
+    if (!key.startsWith("plan-czytania-profile-sync/")) continue;
+    for (const value of [data.email, data.password, plan.token, second.split("=")[1]]) expect(blob.value).not.toContain(value);
+  }
+});
+
+it("supports registration before joining any plans and expires the session on the server", async () => {
+  const data = { email: "new@example.org", password: crypto.randomUUID(), plans: [] };
+  const cookie = readCookie(await post("profile-sync/register", data));
+  const plan = await makePlan("E2E added");
+  expect((await post("profile-sync/sync", { plans: [plan] }, cookie)).ok).toBe(true);
+  const restored = await json<ProfileSnapshot>(post("profile-sync/login", data));
+  expect(restored.plans[0].credentials.memberId).toBe(plan.memberId);
+  vi.useFakeTimers();
+  try {
+    vi.advanceTimersByTime(31 * 86400000);
+    expect((await post("profile-sync/sync", { plans: [] }, cookie)).status).toBe(401);
+  } finally { vi.useRealTimers(); }
+});
+
+it("binds OAuth to the initiating browser and provider, and uses the verified Facebook subject", async () => {
+  const fetchProvider = vi.fn();
+  vi.stubGlobal("fetch", fetchProvider);
+  vi.stubEnv("READING_ACCOUNT_KEY", crypto.randomUUID());
+  try {
+    for (const provider of ["google", "apple", "facebook"]) {
+      vi.stubEnv("READING_" + provider.toUpperCase() + "_CLIENT_ID", "client");
+      vi.stubEnv("READING_" + provider.toUpperCase() + "_CLIENT_SECRET", "private-key");
+      const start = await post("profile-sync/oauth-start", { provider });
+      const { url } = await json<{ url: string }>(start);
+      expect(url).not.toContain("private-key");
+      const params = new URL(url).searchParams;
+      expect(params.get("redirect_uri")).toBe("https://example.com/account/" + provider);
+      const data = { provider, code: "authorization-code", state: params.get("state"), plans: [] };
+      const path = "profile-sync/oauth";
+      expect((await post(path, data)).status).toBe(401);
+      const cookie = readCookie(start);
+      expect((await post(path, { ...data, state: "wrong" }, cookie)).status).toBe(401);
+      if (provider === "facebook") {
+        fetchProvider.mockResolvedValueOnce(Response.json({ access_token: "access" }))
+          .mockResolvedValueOnce(Response.json({ id: "verified" }));
+        expect((await post(path, data, cookie)).status).toBe(200);
+      } else {
+        fetchProvider.mockResolvedValueOnce(Response.json({ id_token: "invalid" }));
+        expect((await post(path, data, cookie)).status).toBe(401);
+      }
+    }
+    expect(fetchProvider).toHaveBeenCalledTimes(4);
+  } finally {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  }
 });

@@ -1,3 +1,4 @@
+import { useAccount } from "./Account";
 import { useState, type FormEvent, type ReactNode } from "react";
 import {
   ApiError, disconnectProfileDevice, issueProfileCode, previewProfileCode, redeemProfileCode, syncProfilePlans,
@@ -23,6 +24,7 @@ type Props = {
 };
 
 export default function ProfileSyncSetup(props: Props) {
+  const account = useAccount();
   const [mode, setMode] = useState<"receive" | "issue" | null>(null);
   const [code, setCode] = useState("");
   const [ticket, setTicket] = useState<{ code: string; expiresAt: string }>();
@@ -125,7 +127,8 @@ export default function ProfileSyncSetup(props: Props) {
           })}>Zapisz wybór</button>
         </>
       )}
-      {mode === null && (
+      {account.method && <button type="button" className="link-button" onClick={account.open}>Moje konto</button>}
+      {mode === null && !account.method && (
         <>
           {props.canIssue && <button type="button" className="main-button" disabled={busy} onClick={() => {
             chooseMode("issue");

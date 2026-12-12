@@ -1,6 +1,6 @@
 import type { Credentials, Group } from "../types";
 
-export type PromptKind = "install" | "reminder" | "recovery";
+export type PromptKind = "install" | "reminder" | "recovery" | "account";
 export type Visit = { id: string; lastActivity: number; offered: PromptKind[] };
 export type DevicePreference = { dismissals: number; until: number; disabled: boolean };
 export const VISIT_KEY = "reading-onboarding-visit";
@@ -18,7 +18,7 @@ export function parseVisit(value: string | null): Visit | null {
   try {
     const v = JSON.parse(value ?? "null");
     return v && typeof v.id === "string" && Number.isFinite(v.lastActivity) && Array.isArray(v.offered) &&
-      v.offered.every((k: unknown) => ["install", "reminder", "recovery"].includes(k as string)) ? v : null;
+      v.offered.every((k: unknown) => ["install", "reminder", "recovery", "account"].includes(k as string)) ? v : null;
   } catch { return null; }
 }
 export function continueVisit(previous: Visit | null, now: number, newId: string): Visit {
@@ -27,7 +27,7 @@ export function continueVisit(previous: Visit | null, now: number, newId: string
 }
 export function nextPrompt(eligible: Partial<Record<PromptKind, boolean | null>>, visit: Visit, setupPending = false): PromptKind | null {
   if (!visit.offered.length) {
-    for (const kind of ["install", "reminder", "recovery"] as const) {
+    for (const kind of ["install", "reminder", "recovery", "account"] as const) {
       if (eligible[kind] === null) return null;
       if (eligible[kind]) return kind;
     }
