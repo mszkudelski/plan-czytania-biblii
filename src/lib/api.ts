@@ -1,3 +1,4 @@
+import { devProfilesOpen } from "./dev-mode";
 import type { PairingPreview, ProfileChoice, ProfileSnapshot } from "./profile-sync";
 import type { PlanReplacementInput, PlanResetInput } from "./plan-replacement";
 import type { RecoveryPromptPreference, RecoveryPromptAction } from "./recovery-prompt";
@@ -63,7 +64,7 @@ export class ApiError extends Error {
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(`/api${path}`, {
     ...options,
-    credentials: "same-origin",
+    credentials: devProfilesOpen ? "omit" : "same-origin",
     headers: {
       "content-type": "application/json",
       ...(import.meta.env.VITE_UX_DEV ? { "x-reading-zone": Intl.DateTimeFormat().resolvedOptions().timeZone } : {}),
@@ -410,7 +411,7 @@ export function resumeAtGroup(credentials: Credentials, expectedPlanRevision: st
 }
 
 export function refreshMembers(credentials: Credentials) {
-  if (import.meta.env.VITE_DEPLOY_CONTEXT !== "branch-deploy" || useLocalOnly()) return getGroup(credentials.groupId);
+  if (!devProfilesOpen && (import.meta.env.VITE_DEPLOY_CONTEXT !== "branch-deploy" || useLocalOnly())) return getGroup(credentials.groupId);
   return request<Group>(`/groups/${credentials.groupId}/view`, {
     method: "POST", body: JSON.stringify(credentials),
   });

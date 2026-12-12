@@ -1,0 +1,65 @@
+.demo-panel {
+  background: var(--soft-green);
+  padding: 8px max(14px, (100% - 1000px) / 2);
+  border-bottom: 1px solid var(--border);
+}
+.demo-start, .demo-message {
+  max-width: 720px;
+  margin: clamp(20px, 8vh, 100px) auto;
+  padding: clamp(16px, 4vw, 36px);
+  border-radius: 20px;
+}
+.demo-start h1 { margin: 32px 0 0; font-size: 1.8rem; }
+.demo-start p, .demo-message { line-height: 1.55; }
+.demo-heading, .demo-options {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: .83rem;
+}
+.demo-heading a, .demo-options button {
+  color: var(--green);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  background: none;
+  border: none;
+  padding: 8px 0;
+}
+.demo-options { font-size: .76rem; }
+.demo-choices { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.demo-start .demo-choices { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 24px 0; }
+.demo-choices button {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 9px;
+  cursor: pointer;
+  text-align: left;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  font-size: .84rem;
+  font-weight: 700;
+}
+.demo-start .demo-choices button { min-height: 78px; padding: 14px; font-size: .94rem; }
+.demo-choices button:hover { border-color: var(--green); }
+.demo-choices button[aria-pressed=true] { color: white; background: var(--green-button); }
+.demo-choices small { font-size: .76rem; font-weight: 400; }
+.demo-message button { display: block; margin-top: 16px; }
+@media (max-width: 860px) {
+  .demo-choices { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 580px) {
+  .demo-start { margin: 12px; }
+  .demo-start .demo-choices, .demo-choices { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .demo-start .demo-choices button { font-size: .82rem; padding: 9px; }
+  .demo-panel:not(.demo-start) small { display: none; }
+  .demo-panel:not(.demo-start) .demo-choices button { min-height: 40px; font-size: .79rem; }
+}

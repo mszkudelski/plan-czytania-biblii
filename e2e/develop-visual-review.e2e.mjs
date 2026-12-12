@@ -93,3 +93,16 @@ test('visual inventory of joining and recovering an existing profile without acc
   await expect(page.locator('.name-match-notice')).toBeVisible();
   await capture(page, 'istniejace-imie');
 });
+
+test('production cannot open or create develop profiles', async ({ page, request }) => {
+  const build = await (await request.get('/build-info.json')).json();
+  test.skip(build.context !== 'production', 'Production deployment boundary');
+  await page.goto('/?demo=1');
+  await expect(page.getByRole('button', { name: 'Utwórz plan', exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Profile testowe' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /Profile testowe/ })).toHaveCount(0);
+  const response = await request.post('/api/dev/profiles', {
+    headers: { 'x-reading-demo': 'create', 'x-reading-zone': 'Europe/Warsaw' },
+  });
+  expect(response.status()).toBe(404);
+});

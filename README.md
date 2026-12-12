@@ -322,6 +322,18 @@ przechowywane między wdrożeniami w store `plan-czytania-biblii-groups`.
 - Przed scaleniem zmian uruchom lokalnie `npm test` oraz `npm run build`, a
   następnie sprawdź wdrożenie `develop`.
 
+### Profile testowe na DEV
+
+[Otwórz panel testowy](https://develop--plan-czytania.netlify.app/?demo=1) i wybierz profil.
+Pierwsze kliknięcie tworzy na DEV odrębną grupę 18 fikcyjnych osób. Sześć przycisków
+pozwala zmienić osobę, zachowując zakładkę i ustawienia porównań UX.
+Przeglądarka przechowuje dostęp do całej grupy, łącznie z administratorem.
+Po wyczyszczeniu danych witryny albo na innym urządzeniu otrzymasz osobną kopię.
+
+**Nowa kopia** rozpoczyna kolejny scenariusz od 12. dnia planu. Poprzednia grupa
+pozostaje na serwerze, a panel zapamiętuje dostęp do najnowszej. Do testów używaj
+fikcyjnych danych. **Wróć do aplikacji** otwiera zwykłą sesję.
+
 ## Synchronizacja planów między urządzeniami
 
 W **Ustawienia → Dostęp i urządzenia → Synchronizuj wszystkie moje plany** pokaż kod na urządzeniu

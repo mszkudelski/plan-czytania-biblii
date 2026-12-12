@@ -44,6 +44,8 @@ export function useSwitches(group: Group) {
     <dialog ref={dialog} className="ux-panel" aria-labelledby="ux-heading">
       <div className="ux-line"><h2 id="ux-heading">Porównaj zmiany</h2>
         <button type="button" className="small-button" onClick={() => dialog.current?.close()}>Gotowe</button></div>
+      {import.meta.env.VITE_DEV_PROFILES === true && !group.analyticsDisabled &&
+        <a className="link-button" href="/?demo=1">Otwórz profile testowe</a>}
       <p>Wybór dotyczy tej przeglądarki. Zmiana widoku nie cofa zapisanego postępu ani decyzji o pomijaniu czytań.</p>
       <div className="ux-actions">
         <button type="button" className="small-button" onClick={() => update(allFlags(false))}>Przed · wyłącz wszystkie</button>

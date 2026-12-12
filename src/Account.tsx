@@ -12,6 +12,7 @@ const RETURN = "reading-account-return";
 export const ACCOUNT_KEY = "reading-account-method";
 type Mode = "login" | "register" | "account";
 const Context = createContext({ method: "", open: () => {} });
+export const AccountProvider = Context.Provider;
 export const useAccount = () => useContext(Context);
 
 export function readOAuthReturn() {

@@ -1690,6 +1690,7 @@ function LandingPage({
         </header>
 
         <section className="landing-hero">
+          {import.meta.env.VITE_DEV_PROFILES === true && <a className="link-button" href="/?demo=1">DEV · Profile testowe</a>}
           <div className="landing-eyebrow">Dla Ciebie, rodziny i grupy</div>
           <h1>Plan czytania Biblii,<br />który łatwo trzymać.</h1>
           <p>

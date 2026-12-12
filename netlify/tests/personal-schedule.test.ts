@@ -148,3 +148,50 @@ it("develop limits invitations, sessions and writes to the authenticated viewer"
   expect(admin.progress[guest.credentials.memberId].s0).toBeTruthy();
   expect(admin.progress[credentials.memberId].s0).toBeTruthy();
 });
+
+it("isolates disposable develop profiles and serves the correct view and schedule for each", async () => {
+  const hostname = "develop--plan-czytania.netlify.app";
+  const request = (path: string, body: unknown, context = "branch-deploy", host = hostname) =>
+    handler(new Request(`https://${host}/api/${path}`, { method: "POST",
+      headers: { "x-reading-zone": "Pacific/Kiritimati", "x-reading-demo": "create" },
+      body: JSON.stringify(body) }), { deploy: { context } } as Context);
+  for (const context of ["production", "deploy-preview", "dev"]) {
+    expect((await request("dev/profiles", {}, context)).status).toBe(404);
+  }
+  expect((await request("dev/profiles", {}, "branch-deploy", "other.netlify.app")).status).toBe(404);
+  expect(memory.size).toBe(0);
+  const response = await request("dev/profiles", {});
+  expect(response.status).toBe(201);
+  expect(response.headers.has("set-cookie")).toBe(false);
+  const { profiles, today } = await response.json() as { profiles: Credentials[]; today: string };
+  expect(profiles).toHaveLength(6);
+  expect(new Set(profiles.map(c => c.token)).size).toBe(6);
+  expect(profiles.filter(c => c.inviteToken)).toEqual([profiles[0]]);
+  expect([...memory.values()].join("")).not.toContain(profiles[0].token);
+  const base = `groups/${profiles[0].groupId}/`;
+  const view = async (c: Credentials) => (await request("groups/" + c.groupId + "/view", c)).json() as Promise<Group>;
+  const admin = await view(profiles[0]);
+  expect(admin.analyticsDisabled).toBe(true);
+  expect(admin.members).toHaveLength(18);
+  expect(Object.keys(admin.progress)).toHaveLength(18);
+  expect(admin.planDays[11].date).toBe(today);
+  expect(admin.planDays).toHaveLength(24);
+  expect(admin.members.filter(m => m.isAdmin).map(m => m.id)).toEqual([profiles[0].memberId]);
+  expect(profiles.map(c => Object.keys(admin.progress[c.memberId]).length)).toEqual([11,11,10,15,0,24]);
+  expect(admin.members[4].readingStart?.skippedSegmentIds).toHaveLength(11);
+  const segmentId = admin.planDays[11].segments[0].id;
+  expect(admin.chapterProgress?.[profiles[1].memberId][segmentId]).toEqual([1]);
+  for (const c of profiles.slice(1)) {
+    const member = await view(c);
+    expect(Object.keys(member.progress)).toEqual([c.memberId]);
+    expect(member.members[0].dailySummary?.status).toBe("W trakcie");
+    expect(member.members.filter(m => m.dailySummary?.status === "Przeczytane")).toHaveLength(
+      admin.progress[c.memberId][segmentId] ? 6 : 7);
+  }
+  expect((await request(base + "view", { ...profiles[0], token: profiles[1].token })).status).toBe(401);
+  expect((await request(base + "progress", { ...profiles[1], segmentId, completed: true })).status).toBe(200);
+  expect((await view(profiles[0])).progress[profiles[1].memberId][segmentId]).toBeTruthy();
+  const next = await (await request("dev/profiles", profiles[0])).json() as { profiles: Credentials[] };
+  expect(next.profiles[0].groupId).not.toBe(profiles[0].groupId);
+  expect((await view(next.profiles[0])).progress[next.profiles[1].memberId][segmentId]).toBeUndefined();
+});

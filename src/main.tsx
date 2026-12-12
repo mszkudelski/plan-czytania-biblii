@@ -1,13 +1,16 @@
-import { StrictMode } from "react";
+import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import SimpleApp from "./SimpleApp";
 import { readOAuthReturn } from "./Account";
 import "./simple.css";
+import { devProfilesOpen } from "./lib/dev-mode";
 import { captureAppException, startAnalytics } from "./lib/analytics";
 import { reactErrorHandlers } from "./lib/error-tracking";
 
 const callback = readOAuthReturn();
-void startAnalytics();
+const Demo = devProfilesOpen
+  ? lazy(() => import("./DevProfiles")) : null;
+if (!Demo) void startAnalytics();
 
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
   window.addEventListener("load", () => {
@@ -19,6 +22,7 @@ if (import.meta.env.PROD && "serviceWorker" in navigator) {
 
 createRoot(document.getElementById("root")!, reactErrorHandlers(captureAppException)).render(
   <StrictMode>
-    <SimpleApp callback={callback} />
+    {Demo ? <Suspense fallback={<p role="status">Otwieranie panelu…</p>}><Demo /></Suspense>
+      : <SimpleApp callback={callback} />}
   </StrictMode>,
 );

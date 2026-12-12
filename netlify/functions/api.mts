@@ -1,3 +1,5 @@
+import { newDemoGroup } from "./_shared/dev-profiles";
+import { scenarios } from "../../src/lib/dev-profiles";
 import { nextTempo } from "../../src/lib/personal-tempo";
 import { groupForViewer } from "../../src/lib/participation";
 import { createReadingStart, readingStartDate, resumeWithGroup } from "../../src/lib/personal-schedule";
@@ -153,7 +155,7 @@ function publicGroup(group: StoredGroup): Group {
   } = group;
   return {
     ...publicFields,
-    analyticsDisabled: Boolean(group.e2eRunHash),
+    analyticsDisabled: Boolean(group.e2eRunHash || group.analyticsDisabled),
     planRestore: planRestoreAvailable(group.planRestore) ? group.planRestore : undefined,
     members: members.map(
       ({
@@ -327,6 +329,26 @@ export async function storedGroup(groupId: string) {
   progressClocks.set(group, keys.reduce((latest, key) => Math.max(latest,
     Number(key.split("/")[4]?.slice(0, 13)) || 0), 0));
   return group;
+}
+
+// Provision an isolated copy only. Never accept an existing group, member or role.
+async function createDevProfiles(request: Request) {
+  let today: string;
+  try { today = readingStartDate(request.headers.get("x-reading-zone")); }
+  catch { return error("Nieprawidłowa strefa czasowa."); }
+  const group: StoredGroup = newDemoGroup(today, COLORS);
+  const profiles: Credentials[] = [];
+  for (const member of group.members.slice(0, scenarios.length)) {
+    const token = randomToken();
+    member.tokenHashes = [await hashToken(token)];
+    profiles.push({ groupId: group.id, memberId: member.id, token });
+  }
+  profiles[0].inviteToken = randomToken();
+  group.inviteTokenHash = await hashToken(profiles[0].inviteToken);
+  const created = await groupStore().set(keyFor(group.id), JSON.stringify(group), { onlyIfNew: true });
+  if (!created.modified) return error("Spróbuj ponownie.", 409);
+  // Do not write a session cookie or return the admin’s view of the group.
+  return json({ profiles, today }, 201);
 }
 
 async function createGroup(request: Request) {
@@ -1038,6 +1060,13 @@ async function dispatch(request: Request, context: Context) {
       ? "/.netlify/functions/api/"
       : "/api/";
     const route = url.pathname.split(marker)[1]?.split("/").filter(Boolean) ?? [];
+
+    if (route.join("/") === "dev/profiles") {
+      if (context.deploy?.context !== "branch-deploy" || url.hostname !== "develop--plan-czytania.netlify.app" ||
+          request.method !== "POST" || request.headers.get("x-reading-demo") !== "create" || e2eRunToken(request))
+        return error("Nie znaleziono.", 404);
+      return await createDevProfiles(request);
+    }
 
     if (request.method === "POST" && route.length === 3 && route[0] === "groups") {
       if (route[2] === "resume") return resumeReading(request, route[1]);
