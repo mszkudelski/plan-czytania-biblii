@@ -81,7 +81,7 @@ it("shows concise join choices and progressively discloses context for the selec
   vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
   const invite = btoa(JSON.stringify({ groupId: "g", inviteToken: "synthetic" })).replaceAll("=", "");
   window.history.replaceState({}, "", `/#join=${invite}`);
-  getInvitedGroup.mockResolvedValue({ id: "g", name: "Plan", startDate: "2026-10-29", members: [],
+  getInvitedGroup.mockResolvedValue({ id: "g", name: "Plan", startDate: "2026-10-25", members: [],
     frequency: { kind: "daily", days: [0, 1, 2, 3, 4, 5, 6] },
     planDays: ["2026-10-29", today].map((date, index) => ({ id: `d${index}`, date, segments: [{ id: `s${index}`, label: "Rdz 1" }] })),
   });
@@ -98,6 +98,22 @@ it("shows concise join choices and progressively discloses context for the selec
   await click(help.querySelector('summary')!); expect(help.open).toBe(false); expect(radios[1].checked).toBe(true);
   expect(container.querySelector('input[name="name"]')).toBeTruthy();
   expect(getInvitedGroup).toHaveBeenCalledWith("g");
+  expect(container.querySelector<HTMLTimeElement>(".join-plan-summary time")?.dateTime).toBe("2026-10-29");
+  const input = container.querySelector<HTMLInputElement>('input[name="name"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Jan");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const submit = button("Dołącz jako nowa osoba");
+  expect(submit.disabled).toBe(false);
+  await act(async () => { vi.advanceTimersByTime(24 * 3600000); });
+  expect(radios[1].disabled).toBe(true);
+  expect(radios[1].checked).toBe(false);
+  expect(container.querySelector(".reading-start-status")?.textContent).toContain("Aby dołączyć");
+  expect(submit.disabled).toBe(true);
+  await click(radios[0]);
+  expect(submit.disabled).toBe(false);
+  expect(input.value).toBe("Jan");
 });
 
 it("finishes disabling the active plan's device reminder before removing the active session", async () => {

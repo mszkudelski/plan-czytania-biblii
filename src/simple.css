@@ -1178,6 +1178,9 @@ button {
 }
 
 .member-actions > b {
+  max-width: 9.5em;
+  text-align: center;
+  line-height: 1.35;
   padding: 4px 7px;
   border-radius: 999px;
   font-size: 0.72rem;

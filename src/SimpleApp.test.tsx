@@ -21,8 +21,9 @@ function plan(): Group {
 }
 function render(group: Group, today = TODAY) {
   const day = getDailyReadingDay(group, "member", today)!;
+  const home = getReadingHomeSummary(group, "member", today);
   return renderToStaticMarkup(<DayCard day={day} progress={group.progress.member}
-    onToggle={async () => undefined} restDay={getReadingHomeSummary(group, "member", today).restDay}
+    onToggle={async () => undefined} restDay={home.restDay} afterSchedule={home.scheduleEnded && !home.planComplete}
     header={<header><time>{day.date}</time></header>} />);
 }
 
@@ -52,7 +53,8 @@ describe("rest-day hint inside the existing reading card", () => {
 
   it("does not invent a next date after the schedule ends while work remains", () => {
     const html = render(plan(), "2026-10-20");
-    expect(html).toContain(HINT);
+    expect(html).not.toContain(HINT);
+    expect(html).toContain("Minął ostatni termin");
     expect(html).toContain("2026-10-13");
     expect(html).not.toContain("Najbliższe");
     expect(html).not.toContain("disabled");

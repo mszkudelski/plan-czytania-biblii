@@ -21,12 +21,27 @@ export function formatProgressPercent(percent: number) {
     : percent.toFixed(1).replace(".", ",");
 }
 
+// A weekend start or dated CSV may put the first reading on a different
+// date than the one the administrator entered in the setup form.
+export function firstGroupReadingDate(group: Group) {
+  const original = group.personalProjection?.original ?? group;
+  return original.planDays[0]?.date ?? original.startDate;
+}
+
+export function formatMemberPace(metrics: MemberMetrics, beforeStart: boolean) {
+  if (metrics.scopeComplete) return metrics.completedSegments === metrics.totalSegments
+    ? "Plan ukończony" : "Zakres ukończony";
+  const count = Math.abs(metrics.paceDays);
+  if (!count) return beforeStart ? "Przed startem" : "Na bieżąco";
+  return `${count} ${count === 1 ? "dzień" : "dni"} ${metrics.paceDays < 0 ? "zaległości" : "do przodu"}`;
+}
+
 // Both reading and group views use calendar dates, regardless of cadence.
 // Today's unfinished reading is due today; future work cannot erase past debt.
 export function getReadingBalance(group: Group, memberId: string, today: string) {
   group = personalGroup(group, memberId);
   const completed = group.progress[memberId] ?? {};
-  const days = personalGroup(group, memberId).planDays.filter(day => day.segments.length > 0);
+  const days = group.planDays.filter(day => day.segments.length > 0);
   const complete = (day: PlanDay) => day.segments.every(segment => completed[segment.id]);
   return {
     overdueReadings: days.filter(day => day.date < today && !complete(day)).length,
@@ -51,7 +66,7 @@ export function getMemberMetrics(
       day.segments.length > 0 &&
       day.segments.every((segment) => completed[segment.id]),
   ).length;
-  const { overdueReadings, aheadReadings } = getReadingBalance(group, memberId, today);
+  const { overdueReadings, aheadReadings } = getReadingBalance(projected, memberId, today);
   const paceDays = overdueReadings > 0 ? -overdueReadings : aheadReadings;
 
   return {
@@ -64,6 +79,8 @@ export function getMemberMetrics(
     ),
     paceDays,
     completedDays,
+    scopeComplete: projected.planDays.some(day => day.segments.length > 0) &&
+      projected.planDays.every(day => day.segments.every(segment => projected.progress[memberId]?.[segment.id])),
     streak: calculateStreak(projected.planDays, projected.progress[memberId] ?? {}, today),
   };
 }

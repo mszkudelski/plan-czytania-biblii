@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Group } from "../types";
 import {
   calculateProgressPercent,
+  formatMemberPace,
   formatProgressPercent,
   getMemberMetrics,
   getReadingBalance,
@@ -116,6 +117,25 @@ describe("consistent reading and group balance", () => {
     // Monday is due today, and becomes overdue on Tuesday.
     expect(getMemberMetrics(group, "member", "2026-10-19").paceDays).toBe(-2);
     expect(getMemberMetrics(group, "member", "2026-10-20").paceDays).toBe(-3);
+  });
+
+  it("labels the personal scope separately from full progress, including early completion", () => {
+    const group = plan("custom");
+    const status = (date: string) => formatMemberPace(getMemberMetrics(group, "member", date), date < group.planDays[0].date);
+    group.progress.member = {};
+    expect(status("2026-10-08")).toBe("Przed startem");
+    expect(status("2026-10-09")).toBe("Na bieżąco");
+    expect(status("2026-10-10")).toBe("1 dzień zaległości");
+    expect(status("2026-10-18")).toBe("4 dni zaległości");
+    group.members[0].readingStart = { skippedSegmentIds: ["s0-0", "s0-1"] };
+    for (const day of group.planDays.slice(1)) {
+      for (const segment of day.segments) group.progress.member[segment.id] = "done";
+      if (day.index === 1) expect(status("2026-10-10")).toBe("1 dzień do przodu");
+    }
+    expect(status("2026-10-18")).toBe("Zakres ukończony");
+    expect(getMemberMetrics(group, "member", "2026-10-18").progressPercent).toBe(80);
+    group.progress.member["s0-0"] = group.progress.member["s0-1"] = "done";
+    expect(status("2026-10-18")).toBe("Plan ukończony");
   });
 
   it("does not let future completions cancel partially unfinished past readings", () => {

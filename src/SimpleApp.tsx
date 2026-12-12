@@ -81,6 +81,8 @@ import { reminderDeviceId } from "./lib/push-client";
 import { notificationSettings } from "./lib/api";
 import {
   calculateProgressPercent,
+  firstGroupReadingDate,
+  formatMemberPace,
   formatProgressPercent,
   getMemberMetrics,
   getNextDay,
@@ -1123,6 +1125,30 @@ function formatCacheTime(value: string) {
   }).format(new Date(value));
 }
 
+function useLocalToday() {
+  const [today, setToday] = useState(todayIso);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    function refreshDate() {
+      clearTimeout(timer);
+      setToday(todayIso());
+      const now = new Date();
+      const midnight = new Date(now);
+      midnight.setHours(24, 0, 0, 0);
+      timer = setTimeout(refreshDate, midnight.getTime() - now.getTime() + 50);
+    }
+    refreshDate();
+    window.addEventListener("focus", refreshDate);
+    document.addEventListener("visibilitychange", refreshDate);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("focus", refreshDate);
+      document.removeEventListener("visibilitychange", refreshDate);
+    };
+  }, []);
+  return today;
+}
+
 function JoinSetup({
   invite,
   currentName,
@@ -1160,6 +1186,10 @@ function JoinSetup({
     getGroup(invite.groupId).then((value) => { if (!cancelled) setInvitedGroup(value); }).catch(() => undefined);
     return () => { cancelled = true; };
   }, [invite.groupId, Boolean(savedPlan)]);
+  const today = useLocalToday();
+  const firstDate = invitedGroup && firstGroupReadingDate(invitedGroup);
+  const nextDay = invitedGroup && groupStartDay(invitedGroup, today);
+  const expiredChoice = readingStart === "group" && !nextDay;
   const matchingName = invitedGroup?.members.some((member) =>
     normalizePersonName(member.name) === normalizePersonName(name),
   );
@@ -1167,7 +1197,7 @@ function JoinSetup({
   async function submit(event: FormEvent) {
     event.preventDefault();
     const cleanName = cleanPersonName(name);
-    if (!cleanName) return;
+    if (!cleanName || expiredChoice) return;
     setBusy(true);
     setError("");
     try {
@@ -1203,10 +1233,9 @@ function JoinSetup({
           <ThemeToggle theme={theme} onChange={onThemeChange} />
         </div>
         <h1>Dołącz do planu</h1>
-        {invitedGroup && <section className="join-plan-summary" aria-label="Plan z zaproszenia">
+        {invitedGroup && firstDate && <section className="join-plan-summary" aria-label="Plan z zaproszenia">
           <strong>{invitedGroup.name}</strong><span>{formatFrequency(invitedGroup.frequency)}</span>
-          <p>{invitedGroup.startDate < todayIso() ? "Grupa czyta od" : "Zaczynamy"} {formatPolishDate(invitedGroup.startDate)}.
-            </p>
+          <p>{firstDate < today ? "Pierwsze czytanie" : "Zaczynamy"} <time dateTime={firstDate}>{formatPolishDate(firstDate, "shortYear")}</time>.</p>
         </section>}
         <p className="setup-description">
           {hasCurrentPlan
@@ -1228,20 +1257,21 @@ function JoinSetup({
               required
             />
           </Field>
-          {invitedGroup && invitedGroup.planDays.some(day => day.date < todayIso()) && <fieldset className="reading-start-options" disabled={busy}>
+          {invitedGroup && invitedGroup.planDays.some(day => day.date < today) && <fieldset className="reading-start-options" disabled={busy}>
             <legend>Od czego chcesz zacząć?</legend>
             <label><input type="radio" name="readingStart" value="beginning" checked={readingStart === "beginning"}
               onChange={() => setReadingStart("beginning")} /> Od początku</label>
-            <label><input type="radio" name="readingStart" value="group" checked={readingStart === "group"}
-              disabled={!groupStartDay(invitedGroup)} onChange={() => setReadingStart("group")} /> Od miejsca grupy</label>
+            <label><input type="radio" name="readingStart" value="group" checked={readingStart === "group" && !expiredChoice}
+              disabled={!nextDay} onChange={() => setReadingStart("group")} /> Od miejsca grupy</label>
             <p className="reading-start-status" role="status">
-              {readingStart === "beginning" ? "Nadrabianie włączone." : "Bez nadrabiania."}
-              {readingStart === "group" && groupStartDay(invitedGroup) && <> Start: {formatPolishDate(groupStartDay(invitedGroup)!.date, "short")}.</>}
+              {expiredChoice ? "Harmonogram grupy już się zakończył. Aby dołączyć, wybierz „Od początku”." :
+                readingStart === "beginning" ? "Nadrabianie włączone." : "Bez nadrabiania."}
+              {readingStart === "group" && nextDay && <> Start: {formatPolishDate(nextDay.date, "shortYear")}.</>}
             </p>
-            {!groupStartDay(invitedGroup) && <p className="reading-start-status">Harmonogram grupy już się zakończył. Możesz zacząć od początku.</p>}
+            {!nextDay && !expiredChoice && <p className="reading-start-status">Harmonogram grupy już się zakończył. Możesz zacząć od początku.</p>}
             <details className="reading-start-help">
               <summary>Jak to działa?</summary>
-              {readingStart === "beginning" ? <p>Zaczniesz od pierwszego czytania. Nadrabianie dodaje jeden rozdział do zwykłej porcji, aż dogonisz harmonogram. Możesz je później wyłączyć.</p>
+              {readingStart === "beginning" || expiredChoice ? <p>Zaczniesz od pierwszego czytania. Nadrabianie dodaje jeden rozdział do zwykłej porcji, aż dogonisz harmonogram. Możesz je później wyłączyć.</p>
                 : <p>Wcześniejsze czytania będą pominięte, bez zaległości. Możesz później włączyć je w zakładce Plan.</p>}
               <p>Procent pokazuje przeczytaną część całego planu. Pominięte fragmenty nie zwiększają postępu.</p>
             </details>
@@ -1252,7 +1282,7 @@ function JoinSetup({
           </p>}
           <button
             className="main-button"
-            disabled={busy || !cleanPersonName(name)}
+            disabled={busy || expiredChoice || !cleanPersonName(name)}
           >
             {busy ? "Dołączanie…" : "Dołącz jako nowa osoba"}
           </button>
@@ -2013,7 +2043,7 @@ export function Dashboard({
   }, [tab, requestedReading]);
   const onboarding = useOnboarding();
   useEffect(() => { onboarding.setReadingActive(tab === "today"); return () => onboarding.setReadingActive(false); }, [tab, onboarding.setReadingActive]);
-  const [today, setToday] = useState(todayIso);
+  const today = useLocalToday();
   const [inviteOpen, setInviteOpen] = useState(false);
   const [visibleGroup, setVisibleGroup] = useState(group);
   const [progressReady, setProgressReady] = useState(false);
@@ -2044,27 +2074,6 @@ export function Dashboard({
     progressQueue.replaceGroup(group, renderedRevision);
     setProgressReady(promptReady);
   }, [group, progressQueue, promptReady]);
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
-    function scheduleMidnight() {
-      const now = new Date();
-      const midnight = new Date(now);
-      midnight.setHours(24, 0, 0, 0);
-      timer = setTimeout(() => {
-        setToday(todayIso());
-        scheduleMidnight();
-      }, midnight.getTime() - now.getTime() + 50);
-    }
-    scheduleMidnight();
-    const refreshDate = () => setToday(todayIso());
-    window.addEventListener("focus", refreshDate);
-    document.addEventListener("visibilitychange", refreshDate);
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener("focus", refreshDate);
-      document.removeEventListener("visibilitychange", refreshDate);
-    };
-  }, []);
   const [busyMember, setBusyMember] = useState("");
   const showingMembers = tab === "group" || (tab === "settings" && settingsPage === "members");
 
@@ -2709,7 +2718,7 @@ export function TodayView({
                 <span>Zaległość</span><strong data-testid="overdue-readings">{week.overdueReadings}</strong><span>{dayWord(week.overdueReadings)}</span>
               </> : week.aheadReadings > 0 ? <>
                 <span>Do przodu</span><strong data-testid="ahead-readings">{week.aheadReadings}</strong><span>{dayWord(week.aheadReadings)}</span>
-              </> : <strong className="reading-on-track">Na bieżąco</strong>}
+              </> : <strong className="reading-on-track">{home.notStarted && !home.planComplete ? "Przed startem" : "Na bieżąco"}</strong>}
           </div>
           {showRecoveryControl && !home.planComplete && <button ref={recoveryTrigger} type="button" className="link-button reading-recovery-link"
             disabled={Boolean(finalReadingId)}
@@ -2723,10 +2732,11 @@ export function TodayView({
         <section className="reading-state is-finished" role="status"><Icon name="check" size={28} /><h2>{skippedSegmentIds(group, member.id).size ? "Twój zakres ukończony" : "Plan ukończony"}</h2></section>
       ) : home.notStarted ? (
         <section className="reading-state" role="status"><Icon name="book" size={28} /><div><h2>Plan jeszcze się nie rozpoczął</h2>
-          <p>Wspólne czytanie zaczyna się {formatPolishDate(group.startDate, "shortYear")}.</p></div></section>
+          <p>Pierwsze czytanie grupy przypada <time dateTime={home.startDate}>{formatPolishDate(home.startDate, "shortYear")}</time>. Możesz zacząć wcześniej.</p></div></section>
       ) : null}
       {showReading && displayedDay && <section className="reading-focus" aria-label="Wybrane czytanie" tabIndex={-1}>
         <DayCard day={displayedDay} progress={displayedProgress} onToggle={toggleDisplayedSegment} restDay={home.restDay}
+          afterSchedule={home.scheduleEnded && !home.planComplete}
           chapters={displayedChapters} splitChapters={splitChapters}
           pendingReading={finalReadingId} disabled={Boolean(finalReadingId)}
           header={<header className="reading-card-head">
@@ -2792,7 +2802,7 @@ function PlanView({
   const total = group.planDays.flatMap((day) => day.segments).length;
   const completed = Object.keys(progress).length;
   const percent = calculateProgressPercent(completed, total);
-  const startDate = group.planDays[0]?.date ?? group.startDate;
+  const startDate = firstGroupReadingDate(group);
   const endDate = group.planDays.at(-1)?.date ?? group.startDate;
   return (
     <>
@@ -2818,7 +2828,9 @@ function PlanView({
       </div>
       <section className="reading-week" aria-label="Postęp tygodnia">
         <div><span>{week.weeklyTotal > 0 && week.weeklyCompleted === week.weeklyTotal ? "Tydzień ukończony" : "W tym tygodniu"}</span>
-          <strong data-testid="weekly-readings">{week.weeklyCompleted} z {week.weeklyTotal} czytań</strong></div>
+          <strong data-testid="weekly-readings">{week.weeklyTotal
+            ? `${week.weeklyCompleted} z ${week.weeklyTotal} czytań`
+            : "Brak zaplanowanych czytań"}</strong></div>
         {week.weeklyTotal > 0 && <div className="reading-week-track" role="progressbar" aria-label="Ukończone czytania w tym tygodniu"
           aria-valuenow={week.weeklyCompleted} aria-valuemin={0} aria-valuemax={week.weeklyTotal}>
           {Array.from({ length: week.weeklyTotal }, (_, index) => <span key={index} className={index < week.weeklyCompleted ? "done" : ""} />)}
@@ -2868,10 +2880,14 @@ function GroupView({ group, member, onInvite }: {
   member: Member;
   onInvite: () => void;
 }) {
+  const today = todayIso();
+  const beforeStart = today < firstGroupReadingDate(group);
+  const count = group.members.length;
+  const people = count === 1 ? "osoba" : new Intl.PluralRules("pl-PL").select(count) === "few" ? "osoby" : "osób";
   const ranking = group.members
     .map((person) => ({
       ...person,
-      metrics: getMemberMetrics(group, person.id),
+      metrics: getMemberMetrics(group, person.id, today),
     }))
     .sort(
       (a, b) =>
@@ -2883,9 +2899,7 @@ function GroupView({ group, member, onInvite }: {
     <>
       <PageTitle
         title="Grupa"
-        meta={`${group.members.length} ${
-          group.members.length === 1 ? "osoba" : "osoby"
-        }`}
+        meta={`${count} ${people} · ${formatPolishDate(today, "shortYear")}`}
         action={
           member.isAdmin ? (
             <button className="small-button" onClick={onInvite}>
@@ -2917,8 +2931,7 @@ function GroupView({ group, member, onInvite }: {
               <b
                 className={`pace-${getPaceTone(person.metrics.paceDays)}`}
               >
-                {person.metrics.paceDays > 0 ? "+" : ""}
-                {person.metrics.paceDays} d.
+                {formatMemberPace(person.metrics, beforeStart)}
               </b>
             </div>
           </div>
@@ -3121,7 +3134,7 @@ function SettingsView({
         </div>
         {page === "plan" && <section className="settings-card" aria-label="Harmonogram grupy">
           <dl className="settings-plan-dates">
-            <Setting label="Rozpoczęcie" value={formatPolishDate(group.planDays[0]?.date ?? group.startDate, "shortYear")} />
+            <Setting label="Rozpoczęcie" value={formatPolishDate(firstGroupReadingDate(group), "shortYear")} />
             <Setting label="Zakończenie" value={formatPolishDate(group.planDays.at(-1)?.date ?? group.startDate, "shortYear")} />
             <Setting label="Dni czytania grupy" value={formatFrequency(group.frequency)} />
           </dl>
@@ -3244,6 +3257,7 @@ export function DayCard({
   extraReading,
   header,
   restDay = false,
+  afterSchedule = false,
   pendingReading = "",
   disabled = false,
   chapters,
@@ -3251,6 +3265,7 @@ export function DayCard({
 }: {
   header?: ReactNode;
   restDay?: boolean;
+  afterSchedule?: boolean;
   pendingReading?: string;
   disabled?: boolean;
   day: PlanDay;
@@ -3268,6 +3283,9 @@ export function DayCard({
   return (
     <section className="simple-day">
       {header}
+      {afterSchedule && <p className="reading-rest-hint" role="note">
+        Minął ostatni termin w Twoim harmonogramie. Możesz dokończyć czytania we własnym tempie.
+      </p>}
       {restDay && <p className="reading-rest-hint" role="note">
         Dziś dzień wolny w planie. Możesz czytać dalej we własnym tempie.
       </p>}

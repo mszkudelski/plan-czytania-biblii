@@ -39,8 +39,16 @@ describe("czytanie na stronie głównej", () => {
 
   it("distinguishes a future start, a rest day and a completed plan", () => {
     const plan = group();
+    plan.startDate = "2026-10-08";
+    expect(getReadingHomeSummary(plan, "member", plan.startDate)).toMatchObject({
+      startDate: "2026-10-09", notStarted: true, restDay: false, planComplete: false,
+    });
+    // With dated imports the form default can also be later than the schedule.
     plan.startDate = "2026-10-12";
-    expect(getReadingHomeSummary(plan, "member", TODAY)).toMatchObject({ notStarted: true, restDay: false, planComplete: false });
+    expect(getReadingHomeSummary(plan, "member", "2026-10-11")).toMatchObject({ notStarted: false, scheduleEnded: false });
+    expect(getReadingHomeSummary(plan, "member", "2026-10-12")).toMatchObject({
+      scheduleEnded: true, restDay: false, planComplete: false, overdueDays: 3,
+    });
     plan.startDate = "2026-10-09";
     plan.planDays = plan.planDays.filter(day => day.date !== TODAY);
     expect(getReadingHomeSummary(plan, "member", TODAY)).toMatchObject({ notStarted: false, restDay: true, planComplete: false });

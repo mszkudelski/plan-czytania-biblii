@@ -81,6 +81,7 @@ export type MemberMetrics = {
   expectedSegments: number;
   progressPercent: number;
   paceDays: number;
+  scopeComplete: boolean;
   completedDays: number;
   streak: number;
 };

@@ -135,6 +135,10 @@ it.each([false, true])("groups settings by purpose and only exposes group manage
   expect(container.querySelectorAll(".member-row")).toHaveLength(2);
   expect(container.querySelector('[aria-label="Postęp grupy"]')?.textContent).toContain("% planu");
   expect(Boolean(button("Zaproś"))).toBe(isAdmin);
+  expect(container.querySelector(".member-actions b")?.textContent).toBe("Na bieżąco");
+  await act(async () => { vi.advanceTimersByTime(24 * 3600000); });
+  expect(container.querySelector(".member-actions b")?.textContent).toBe("1 dzień zaległości");
+  expect(container.querySelector(".reading-rest-hint")?.textContent).toContain("Minął ostatni termin");
   expect(button("Zarządzaj profilem Anna")).toBeUndefined();
   expect(button("Usuń Anna")).toBeUndefined();
   expect(container.querySelector(".group-access-help")).toBeNull();

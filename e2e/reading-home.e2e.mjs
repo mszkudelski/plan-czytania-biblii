@@ -175,7 +175,7 @@ for (const width of [1280, 390]) {
     await page.reload();
     await expect(page.getByTestId('overdue-readings')).toHaveText('2');
     await tab(page, 'Grupa').click();
-    await expect(page.locator('.member-row .member-actions > b')).toHaveText('-2 d.');
+    await expect(page.locator('.member-row .member-actions > b')).toHaveText('2 dni zaległości');
     await tab(page, 'Czytaj').click();
     // A future completion cannot hide either of the two missing readings.
     for (const id of ['t4a', 't4b']) await saveProgress(request, session, id);
@@ -183,20 +183,25 @@ for (const width of [1280, 390]) {
     await expect(page.getByTestId('overdue-readings')).toHaveText('2');
     await expect(page.getByTestId('ahead-readings')).toHaveCount(0);
     await tab(page, 'Grupa').click();
-    await expect(page.locator('.member-row .member-actions > b')).toHaveText('-2 d.');
+    await expect(page.locator('.member-row .member-actions > b')).toHaveText('2 dni zaległości');
     // Undo that completion: Monday's unfinished work is not overdue on Monday.
     for (const id of ['t4a', 't4b']) await saveProgress(request, session, id, false);
     await page.clock.setSystemTime(new Date(NOW.getTime() + (monday + 7) * 86400000));
     await page.reload();
     await tab(page, 'Grupa').click();
-    await expect(page.locator('.member-row .member-actions > b')).toHaveText('-2 d.');
+    await expect(page.locator('.member-row .member-actions > b')).toHaveText('2 dni zaległości');
     await tab(page, 'Czytaj').click();
     await expect(page.getByTestId('overdue-readings')).toHaveText('2');
     await page.clock.setSystemTime(new Date(NOW.getTime() + (monday + 8) * 86400000));
     await page.reload();
     await expect(page.getByTestId('overdue-readings')).toHaveText('3');
     await tab(page, 'Grupa').click();
-    await expect(page.locator('.member-row .member-actions > b')).toHaveText('-3 d.');
+    await expect(page.locator('.member-row .member-actions > b')).toHaveText('3 dni zaległości');
+    await fitsViewport(page);
+    await tab(page, 'Czytaj').click();
+    await expect(page.locator('.reading-rest-hint')).toContainText('Minął ostatni termin');
+    await expect(page.getByText(restHint, { exact: true })).toHaveCount(0);
+    await expect(reading(page, 'Rdz 3')).toBeEnabled();
     await expectSaved(request, session, ['t0a', 't0b', 't1a', 't1b']);
     expect((await readGroup(request, session)).planDays).toEqual(session.group.planDays);
     await fitsViewport(page);
@@ -278,9 +283,16 @@ for (const width of [1280, 390]) {
 
   test('a future plan shows editable reading immediately at width ' + width, async ({ page, request }) => {
     await page.setViewportSize({ width, height: 900 });
-    const session = await timeline(request, 'home-before-start-' + width, [2, 3]);
+    const session = await timeline(request, 'home-before-start-' + width, [8, 9], 0);
     await openPlan(page, session);
     await expect(page.getByRole('heading', { name: 'Plan jeszcze się nie rozpoczął', exact: true })).toBeVisible();
+    await expect(page.locator('.reading-state time')).toHaveAttribute('datetime', date(8));
+    await expect(page.getByTestId('reading-balance')).toHaveText('Przed startem');
+    await expectWeek(page, 'Brak zaplanowanych czytań');
+    await tab(page, 'Grupa').click();
+    await expect(page.locator('.member-actions > b')).toHaveText('Przed startem');
+    await fitsViewport(page);
+    await tab(page, 'Czytaj').click();
     await expect(page.getByText(restHint, { exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Zobacz pierwsze czytanie', exact: true })).toHaveCount(0);
     await expect(reading(page, 'Rdz 1')).toBeEnabled();
@@ -343,6 +355,9 @@ for (const width of [1280, 390]) {
     await expect(page.getByRole('heading', { name: 'Plan ukończony', exact: true })).toBeVisible();
     await expect(page.getByText(restHint, { exact: true })).toHaveCount(0);
     await expect(page.getByTestId('reading-balance')).toHaveText('Na bieżąco');
+    await tab(page, 'Grupa').click();
+    await expect(page.locator('.member-actions > b')).toHaveText('Plan ukończony');
+    await fitsViewport(page);
     await tab(page, 'Plan').click();
     await expect(page.getByRole('progressbar', { name: 'Postęp całego planu', exact: true })).toHaveAttribute('aria-valuenow', '100');
     await tab(page, 'Czytaj').click();

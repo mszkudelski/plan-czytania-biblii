@@ -1,7 +1,7 @@
 import { personalGroup } from "./personal-schedule";
 import { personalReadingDays } from "./personal-tempo";
 import type { Group } from "../types";
-import { getReadingBalance } from "./metrics";
+import { firstGroupReadingDate, getReadingBalance } from "./metrics";
 import type { RecoveryPortion } from "./recovery";
 
 export function formatFragmentCount(count: number) {
@@ -55,18 +55,23 @@ export function getReadingWeekSummary(group: Group, memberId: string, today: str
 }
 
 export function getReadingHomeSummary(group: Group, memberId: string, today: string) {
+  const startDate = firstGroupReadingDate(group);
   group = personalGroup(group, memberId);
   const progress = group.progress[memberId] ?? {};
   const allSegments = group.planDays.flatMap(day => day.segments);
   const past = group.planDays.filter(day => day.date < today);
   const scheduledToday = group.planDays.filter(day => day.date === today).flatMap(day => day.segments);
-  const notStarted = today < group.startDate;
+  const notStarted = today < startDate;
+  const lastDate = group.planDays.at(-1)?.date;
+  const scheduleEnded = Boolean(lastDate && today > lastDate);
   const planComplete = allSegments.length > 0 && allSegments.every(segment => progress[segment.id]);
 
   return {
+    startDate,
     notStarted,
+    scheduleEnded,
     planComplete,
-    restDay: !notStarted && !planComplete && scheduledToday.length === 0,
+    restDay: !notStarted && !scheduleEnded && !planComplete && scheduledToday.length === 0,
     overdueDays: past.filter(day => day.segments.some(segment => !progress[segment.id])).length,
     overdueSegments: past.flatMap(day => day.segments).filter(segment => !progress[segment.id]).length,
     todaySegments: scheduledToday.length,

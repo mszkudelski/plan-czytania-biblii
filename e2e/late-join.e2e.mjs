@@ -9,11 +9,13 @@ for (const width of [1280, 390]) for (const choice of ['beginning', 'group']) {
       date: new Date(NOW.getTime() + (index - 7) * 86400000).toISOString().slice(0, 10),
       segments: [{ id: 's' + index, label: `Rdz ${index + 1}`, section: 'Biblia' }],
     }));
+    data.startDate = new Date(NOW.getTime() - 9 * 86400000).toISOString().slice(0, 10);
     const created = await request.post('/api/groups', { data }); expect(created.status()).toBe(201);
     const owner = await created.json(); test.info().annotations.push({ type: 'test-plan', description: owner.group.id });
     await page.setViewportSize({ width, height: 900 }); await page.clock.install({ time: NOW });
     const invite = Buffer.from(JSON.stringify({ groupId: owner.group.id, inviteToken: owner.credentials.inviteToken })).toString('base64url');
     await page.goto('/#join=' + invite);
+    await expect(page.locator('.join-plan-summary time')).toHaveAttribute('datetime', data.planDays[0].date);
     await expect(page.getByRole('radio', { name: 'Od początku', exact: true })).toBeChecked();
     if (choice === 'group') await page.getByRole('radio', { name: 'Od miejsca grupy', exact: true }).check();
     const help = page.locator('.reading-start-help');
@@ -34,6 +36,12 @@ for (const width of [1280, 390]) for (const choice of ['beginning', 'group']) {
     const credentials = await page.evaluate(() => JSON.parse(localStorage.getItem('plan-czytania-biblii-credentials')));
     const session = { group: owner.group, credentials };
     await expectSaved(request, session, []);
+    await tab(page, 'Grupa').click();
+    await expect(page.getByRole('button', { name: 'Zaproś', exact: true })).toHaveCount(0);
+    await expect(page.locator('.member-row').filter({ hasText: 'Tester E2E' })).toContainText('7 dni zaległości');
+    await expect(page.locator('.member-row').filter({ hasText: 'E2E Nowa Osoba' })).toContainText(
+      choice === 'group' ? 'Na bieżąco' : '7 dni zaległości');
+    await tab(page, 'Czytaj').click();
     const stop = page.getByRole('button', { name: 'Wyłącz nadrabianie', exact: true });
     if (choice === 'beginning') { await expect(stop).toBeVisible(); await expect(page.locator('.reading-extra')).toBeVisible(); await expect(reading(page, 'Rdz 1')).toBeVisible(); }
     else { await expect(stop).toBeHidden(); await expect(page.locator('.reading-extra')).toBeHidden(); await expect(reading(page, 'Rdz 8')).toBeVisible(); }
@@ -75,3 +83,30 @@ for (const width of [1280, 390]) for (const choice of ['beginning', 'group']) {
     }
   });
 }
+
+test('a join choice that expires overnight requires consent to start from the beginning', async ({ page, request }) => {
+  const data = inputPlan('last-day-invite');
+  data.planDays.at(-1).date = NOW.toISOString().slice(0, 10);
+  const created = await request.post('/api/groups', { data });
+  expect(created.status()).toBe(201);
+  const owner = await created.json();
+  test.info().annotations.push({ type: 'test-plan', description: owner.group.id });
+  const invite = Buffer.from(JSON.stringify({ groupId: owner.group.id, inviteToken: owner.credentials.inviteToken })).toString('base64url');
+  await page.clock.install({ time: NOW });
+  await page.goto('/#join=' + invite);
+  const name = page.getByLabel('Twoje imię', { exact: true });
+  await name.fill('E2E Jan');
+  const current = page.getByRole('radio', { name: 'Od miejsca grupy', exact: true });
+  await current.check();
+  const submit = page.getByRole('button', { name: 'Dołącz jako nowa osoba', exact: true });
+  await expect(submit).toBeEnabled();
+  await page.clock.setSystemTime(new Date(NOW.getTime() + 86400000));
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(current).toBeDisabled();
+  await expect(current).not.toBeChecked();
+  await expect(page.locator('.reading-start-status')).toContainText('Aby dołączyć');
+  await expect(submit).toBeDisabled();
+  await page.getByRole('radio', { name: 'Od początku', exact: true }).check();
+  await expect(name).toHaveValue('E2E Jan');
+  await expect(submit).toBeEnabled();
+});
