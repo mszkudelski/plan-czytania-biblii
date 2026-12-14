@@ -10,7 +10,8 @@ import ProfileSyncSetup from "./ProfileSyncSetup";
 import { devicePlans, setPlanHidden, useProfileSync } from "./useProfileSync";
 import type { ProfileSnapshot } from "./lib/profile-sync";
 import PersonalTempoSettings, { personalTempoSummary } from "./PersonalTempoSettings";
-import { projectPersonalTempo } from "./lib/personal-tempo";
+import PlanPause from "./PlanPause";
+import { activePause, projectPersonalTempo } from "./lib/personal-tempo";
 import { readingChapters } from "./lib/reading-parts";
 import { groupStartDay, initialRecoveryStart, skippedSegmentIds, type ReadingStartChoice } from "./lib/personal-schedule";
 import PlanReplacement from "./PlanReplacement";
@@ -2269,7 +2270,8 @@ export function Dashboard({
         {progressError && <p className="progress-error" role="alert">{progressError}</p>}
         {tab === "today" && !values.oneSuggestion && access}
         <div hidden={tab !== "today"}>
-          <TodayView
+          {activePause(visibleGroup, member.id, today) ? <PlanPause group={visibleGroup} credentials={credentials}
+            disabled={progressQueue.hasPending} onSaved={next => setGroup(progressQueue.replaceGroup(next))} /> : <TodayView
             key={`${group.id}:${member.id}:${today}:${visibleGroup.planRevision ?? ""}:${member.readingStart?.skippedSegmentIds.length ?? 0}:${member.personalTempo?.version ?? 0}`}
             group={readingGroup}
             credentials={credentials}
@@ -2286,7 +2288,7 @@ export function Dashboard({
             onToggle={toggle}
             onError={setProgressError}
             onWaitForSegments={ids => progressQueue.waitForSegments(ids.map(id => readingGroup.planDays.flatMap(day => day.segments).find(s => s.id === id)?.personalSource?.segmentId ?? id))}
-          />
+          />}
         </div>
         {tab === "plan" && (
           <PlanView group={visibleGroup} member={member} tools={<PlanReadingTools
@@ -3191,11 +3193,12 @@ function GroupMembersSettings({ credentials, group, member, onRemove, onRoleChan
   );
 }
 
-type SettingsPage = "overview" | "plan" | "days" | "reminders" | "access" | "transfer" | "recovery" | "logout" | "app" | "members" | "groupPlan";
+type SettingsPage = "pause" | "overview" | "plan" | "days" | "reminders" | "access" | "transfer" | "recovery" | "logout" | "app" | "members" | "groupPlan";
 
 const settingsTitles: Record<Exclude<SettingsPage, "overview">, string> = {
   plan: "Informacje o planie",
   days: "Moje dni czytania",
+  pause: "Pauza w planie",
   reminders: "Powiadomienia o czytaniu",
   access: "Dostęp i urządzenia",
   transfer: "Połącz inne urządzenie",
@@ -3300,6 +3303,8 @@ function SettingsView({
             <h2 id="settings-reading-title">Moje czytanie</h2>
             <div className="settings-card settings-menu">
               <SettingsRow label={settingsTitles.days} note={tempo} icon="today" target="days" disabled={savingProgress} onClick={() => onNavigate("days")} />
+              <SettingsRow label={settingsTitles.pause} icon="today" target="pause" disabled={savingProgress}
+                note={activePause(group, member.id, todayIso()) ? "Plan wstrzymany" : "Na kilka dni lub do odwołania"} onClick={() => onNavigate("pause")} />
               <SettingsRow label="Przypomnienia" note={reminderSummary} icon="bell" target="reminders" onClick={() => onNavigate("reminders")} />
             </div>
           </section>
@@ -3348,6 +3353,8 @@ function SettingsView({
             <button type="button" className="small-button" onClick={() => downloadPlanCsv(group)}>Pobierz plan CSV</button>
           </div>
         </section>}
+        {page === "pause" && <PlanPause group={group} credentials={credentials} disabled={savingProgress}
+          onSaved={next => { onReplace(next); if (!activePause(next, member.id, todayIso())) back(); }} />}
         {page === "days" && <>
           <p className="settings-intro">Wybierz dni dla swojego harmonogramu w tym planie.</p>
           <PersonalTempoSettings group={group} member={member} credentials={credentials} onSaved={onReplace}

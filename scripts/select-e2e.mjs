@@ -10,6 +10,7 @@ const access = ['backend.e2e.mjs', 'browser.e2e.mjs', 'identity.e2e.mjs', 'membe
 // Explicit allowlist: shared app/API/storage/configuration and unknown files run all.
 // Keep cross-feature consumers here, even when they import a module indirectly.
 // chapter-progress, reading-parts, progress-log, optimistic-progress, personal-schedule and personal-tempo are shared: full-suite fallback.
+// PlanPause and personal-tempo affect reading, group metrics and notifications. Keep full coverage.
 // DevProfiles, dev-profiles (client and API), UxSwitches, GroupOverview, ReadingStages and participation share the dashboard
 // and authenticated API responses. Keep them on the full-suite fallback.
 const rules = [

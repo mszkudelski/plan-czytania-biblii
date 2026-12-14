@@ -396,6 +396,13 @@ export async function includeSkippedReadings(credentials: Credentials) {
   });
 }
 
+export function savePlanPause(credentials: Credentials, days: number | null | "resume", expectedVersion: number, expectedPlanRevision: string) {
+  return request<Group>(`/groups/${credentials.groupId}/plan-pause`, {
+    method: "POST", body: JSON.stringify({ ...credentials, days, expectedVersion, expectedPlanRevision,
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+  });
+}
+
 export function savePersonalTempo(credentials: Credentials, days: number[] | null, expectedVersion: number, expectedPlanRevision: string, timeZone: string) {
   return request<Group>(`/groups/${credentials.groupId}/personal-tempo`, {
     method: "POST", body: JSON.stringify({ ...credentials, days, expectedVersion, expectedPlanRevision, timeZone }),

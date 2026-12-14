@@ -2570,3 +2570,18 @@ body:has(.notification-card) .install-app-card { display: none; }
 .settings-bible { display: grid; gap: 6px; }
 .settings-bible select { color: inherit; background: var(--paper); border: 1px solid var(--border); border-radius: 6px; padding: 8px; }
 .reading-entry.reading-extra:not(.checked) { background: var(--subtle); }
+
+.plan-pause {
+  display: grid;
+  gap: 16px;
+  padding: 20px;
+  max-width: 520px;
+  margin: 0 auto;
+}
+.plan-pause h2, .plan-pause p { margin: 0; }
+.plan-pause p { font-size: 15px; line-height: 1.5; }
+.plan-pause .simple-segmented { grid-template-columns: repeat(2, 1fr); }
+.plan-pause button[aria-pressed="true"] { background: var(--green-button); color: white; }
+.plan-pause label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.plan-pause input { width: 5em; padding: 10px; font-size: 16px; border: 1px solid var(--border); border-radius: 10px; color: var(--ink); background: var(--field); }
+.plan-pause [role="alert"] { color: var(--danger); }

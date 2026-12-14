@@ -157,3 +157,30 @@ test('legacy local prefix and sparse chapter marks migrate after personal days w
   for (const label of ['Rdz 1', 'Rdz 3']) await expect(reading(page, label)).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(chapters).toEqual([0, 2]);
 });
+
+test('personal pause survives reload and can be ended from reading', async ({ page, request }) => {
+  const response = await request.post('/api/groups', { data: inputPlan('personal-pause') });
+  expect(response.status()).toBe(201);
+  const session = await response.json();
+  test.info().annotations.push({ type: 'test-plan', description: session.group.id });
+  await page.goto('/');
+  await page.evaluate(({ key, credentials }) => localStorage.setItem(key, JSON.stringify(credentials)),
+    { key: credentialsKey, credentials: session.credentials });
+  await page.reload();
+  for (const indefinite of [false, true]) {
+    await tab(page, 'Ustawienia').click();
+    await page.getByRole('button', { name: 'Pauza w planie' }).click();
+    if (indefinite) await page.getByRole('button', { name: 'Do odwołania' }).click();
+    else await page.getByLabel('Liczba dni od dziś').fill('3');
+    await page.getByRole('button', { name: 'Wstrzymaj plan' }).click();
+    await expect(page.getByRole('heading', { name: 'Plan wstrzymany' })).toBeVisible();
+    await tab(page, 'Czytaj').click();
+    await page.reload();
+    await expect(page.getByText(indefinite ? /Pauza trwa do odwołania/ : /Plan wznowi się/)).toBeVisible();
+    const saved = await readGroup(request, session);
+    expect(saved.planDays).toEqual(session.group.planDays);
+    expect(saved.progress).toEqual(session.group.progress);
+    await page.getByRole('button', { name: 'Wznów plan' }).click();
+    await expect(page.getByRole('heading', { name: 'Plan wstrzymany' })).toBeHidden();
+  }
+});

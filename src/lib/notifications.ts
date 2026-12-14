@@ -1,3 +1,4 @@
+import { activePause } from "./personal-tempo";
 import { personalGroup } from "./personal-schedule";
 import type { Group } from "../types";
 
@@ -73,8 +74,9 @@ function readingReminderPayload(group: Group, dayId: string, labels: string[], t
 
 export function todaysReminder(group: Group, memberId: string, now: Date, timeZone: string) {
   if (!group.members.some(member => member.id === memberId)) return null;
-  group = personalGroup(group, memberId);
   const { date } = localReminderClock(now, timeZone);
+  if (activePause(group, memberId, date)) return null;
+  group = personalGroup(group, memberId, date);
   const day = group.planDays.find(day => day.date === date);
   const segments = day?.segments ?? [];
   const remaining = segments.filter(segment => !group.progress[memberId]?.[segment.id]);

@@ -22,7 +22,8 @@ export type PlanDay = {
   segments: PlanSegment[];
 };
 
-export type PersonalTempo = { version: number; planRevision: string; changes: Array<{ days: number[]; effectiveFrom: string }> };
+export type PlanPause = { start: string; until: string | null; keepToday: boolean };
+export type PersonalTempo = { pauses?: PlanPause[]; version: number; planRevision: string; changes: Array<{ days: number[]; effectiveFrom: string }> };
 
 export type Member = {
   dailySummary?: { date: string; status: string; percent: number };

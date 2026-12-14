@@ -18,7 +18,7 @@ export function formatReadingCount(count: number) {
 }
 
 export function getReadingWeekSummary(group: Group, memberId: string, today: string) {
-  group = personalGroup(group, memberId);
+  group = personalGroup(group, memberId, today);
   const start = new Date(`${today}T12:00:00`);
   start.setDate(start.getDate() - (start.getDay() + 6) % 7);
   const iso = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -56,7 +56,7 @@ export function getReadingWeekSummary(group: Group, memberId: string, today: str
 
 export function getReadingHomeSummary(group: Group, memberId: string, today: string) {
   const startDate = firstGroupReadingDate(group);
-  group = personalGroup(group, memberId);
+  group = personalGroup(group, memberId, today);
   const progress = group.progress[memberId] ?? {};
   const allSegments = group.planDays.flatMap(day => day.segments);
   const past = group.planDays.filter(day => day.date < today);

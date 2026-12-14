@@ -32,8 +32,8 @@ export function skippedSegmentIds(group: Group, memberId: string) {
   return new Set(group.members.find(member => member.id === memberId)?.readingStart?.skippedSegmentIds ?? []);
 }
 
-export function personalGroup(group: Group, memberId: string): Group {
-  group = projectPersonalTempo(group, memberId);
+export function personalGroup(group: Group, memberId: string, today?: string): Group {
+  group = projectPersonalTempo(group, memberId, today);
   const skipped = skippedSegmentIds(group, memberId);
   if (!group.planDays.some(day => day.segments.some(segment => skipped.has(segment.id)))) return group;
   return { ...group, planDays: group.planDays.map(day => {

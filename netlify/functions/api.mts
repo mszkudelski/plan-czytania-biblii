@@ -1,6 +1,6 @@
 import { newDemoGroup } from "./_shared/dev-profiles";
 import { scenarios } from "../../src/lib/dev-profiles";
-import { nextTempo } from "../../src/lib/personal-tempo";
+import { changePause, nextTempo } from "../../src/lib/personal-tempo";
 import { groupForViewer } from "../../src/lib/participation";
 import { createReadingStart, readingStartDate, resumeWithGroup } from "../../src/lib/personal-schedule";
 import { isPlanDate, resetGroupPlan, replaceGroupPlan, restoreGroupPlan, planRestoreAvailable, replacementPlanError, type SavedPlan, type PlanReplacementInput, type PlanResetInput } from "../../src/lib/plan-replacement";
@@ -917,7 +917,7 @@ async function updateMemberRole(request: Request, groupId: string, memberId: str
   });
 }
 
-async function personalTempo(request: Request, groupId: string) {
+async function personalTempo(request: Request, groupId: string, pause: boolean) {
   const value = await request.json() as Record<string, unknown>;
   const credentials = cleanCredentials(value);
   if (!credentials || credentials.groupId !== groupId) return error("Nieprawidłowy dostęp.", 401);
@@ -930,7 +930,7 @@ async function personalTempo(request: Request, groupId: string) {
     if (!member) return error("Nieprawidłowy dostęp.", 401);
     const current = await storedGroup(groupId);
     if (!current) return error("Nie znaleziono grupy.", 404);
-    try { member.personalTempo = nextTempo({ ...group, progress: current.progress, chapterProgress: current.chapterProgress }, member.id,
+    try { member.personalTempo = (pause ? changePause : nextTempo)({ ...group, progress: current.progress, chapterProgress: current.chapterProgress }, member.id,
       value.days as number[] | null, today, value.expectedVersion as number, value.expectedPlanRevision as string); }
     catch (cause) { return error((cause as Error).message, /zmienion|zmieniono/.test((cause as Error).message) ? 409 : 400); }
   });
@@ -1048,7 +1048,13 @@ async function resumeReading(request: Request, groupId: string) {
       return error("Zmieniła się data lub plan. Odśwież dane.", 409);
     const current = await storedGroup(groupId);
     if (!current) return error("Nie znaleziono grupy.", 404);
-    try { member.readingStart = resumeWithGroup(current, member.id, today); }
+    try {
+      member.readingStart = resumeWithGroup(current, member.id, today);
+      if (member.personalTempo?.pauses?.length) {
+        member.personalTempo.pauses = [];
+        member.personalTempo.version++;
+      }
+    }
     catch (cause) { return error((cause as Error).message, 409); }
   });
 }
@@ -1095,8 +1101,8 @@ async function dispatch(request: Request, context: Context) {
         missingKeys: missingPushConfiguration(),
       });
     }
-    if (request.method === "POST" && route.length === 3 && route[0] === "groups" && route[2] === "personal-tempo") {
-      return personalTempo(request, route[1]);
+    if (request.method === "POST" && route.length === 3 && route[0] === "groups" && (route[2] === "personal-tempo" || route[2] === "plan-pause")) {
+      return personalTempo(request, route[1], route[2] === "plan-pause");
     }
     if (request.method === "POST" && route.length === 3 && route[0] === "groups" && route[2] === "recovery-prompt") {
       return recoveryPrompt(request, route[1], context.deploy.context === "branch-deploy");

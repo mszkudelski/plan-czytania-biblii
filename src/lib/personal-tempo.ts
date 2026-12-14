@@ -1,4 +1,5 @@
 import type { Group, PlanDay, PlanSegment, PersonalTempo } from "../types";
+import { todayIso } from "./schedule";
 import { readingChapters } from "./reading-parts";
 
 export function validTempoDays(value: unknown): value is number[] {
@@ -52,13 +53,70 @@ export function nextTempo(group: Group, memberId: string, days: number[] | null,
     }
     // Replacing a not-yet-started initial choice is allowed; retain past history.
     const retained = changes.filter(change => change.effectiveFrom < effectiveFrom);
-    return { version: expectedVersion + 1, planRevision: expectedPlanRevision,
+    return { ...existing, version: expectedVersion + 1, planRevision: expectedPlanRevision,
       changes: [...retained, { days: [...days].sort(), effectiveFrom }] };
   }
-  return { version: expectedVersion + 1, planRevision: expectedPlanRevision, changes };
+  return { ...existing, version: expectedVersion + 1, planRevision: expectedPlanRevision, changes };
 }
 
-export function projectPersonalTempo(group: Group, memberId: string): Group {
+export function activePause(group: Group, memberId: string, today: string) {
+  const pause = tempoFor(group, memberId)?.pauses?.at(-1);
+  return pause && pause.start <= today && (!pause.until || today < pause.until) ? pause : undefined;
+}
+
+export function changePause(group: Group, memberId: string, days: unknown, today: string,
+  expectedVersion: number, expectedPlanRevision: string): PersonalTempo {
+  const tempo = tempoFor(group, memberId);
+  if (expectedPlanRevision !== (group.planRevision ?? "") || expectedVersion !== (tempo?.version ?? 0))
+    throw new Error("Harmonogram zmieniono na innym urządzeniu. Odśwież dane.");
+  const pauses = [...(tempo?.pauses ?? [])];
+  const active = activePause(group, memberId, today);
+  if (days === "resume") {
+    if (!active) throw new Error("Plan jest już aktywny.");
+    pauses.pop();
+    if (active.start < today) pauses.push({ ...active, until: today });
+  } else {
+    if (active) throw new Error("Plan jest już wstrzymany.");
+    if (days !== null && (typeof days !== "number" || !Number.isInteger(days) || days < 1 || days > 3650))
+      throw new Error("Podaj liczbę dni od 1 do 3650.");
+    const projected = projectPersonalTempo(group, memberId, today);
+    const current = projected.planDays.find(day => day.date === today);
+    const keepToday = !!current && current.segments.every(s => projected.progress[memberId]?.[s.id]);
+    pauses.push({ start: today, until: days === null ? null : shiftDate(today, days), keepToday });
+  }
+  return { version: expectedVersion + 1, planRevision: expectedPlanRevision, changes: tempo?.changes ?? [], pauses };
+}
+
+export function projectPersonalTempo(group: Group, memberId: string, today = todayIso()): Group {
+  if (group.personalProjection?.memberId === memberId) return group;
+  const original = group.personalProjection?.original ?? group;
+  const projected = projectWeekdays(original, memberId);
+  const pauses = tempoFor(original, memberId)?.pauses;
+  if (!pauses?.length) return projected;
+  // Reuse scheduled slots (including explicit CSV dates), extending only beyond the last slot.
+  const slots = projected.planDays.map(day => day.date);
+  let index = 0;
+  let last = slots.at(-1) ?? original.startDate;
+  function nextSlot() {
+    if (index < slots.length) return slots[index++];
+    do { last = shiftDate(last, 1); }
+    while (!personalReadingDays(original, memberId, last).includes(new Date(last + "T12:00Z").getUTCDay()));
+    return last;
+  }
+  const planDays = projected.planDays.map(day => {
+    let date = nextSlot();
+    for (const pause of pauses) {
+      const until = pause.until ?? shiftDate(today, 1);
+      if (date < pause.start || (date === pause.start && pause.keepToday)) continue;
+      if (date < until && last < until) last = shiftDate(until, -1);
+      while (date < until) date = nextSlot();
+    }
+    return date === day.date ? day : { ...day, date };
+  });
+  return { ...projected, personalProjection: { memberId, original }, planDays };
+}
+
+function projectWeekdays(group: Group, memberId: string): Group {
   if (group.personalProjection?.memberId === memberId) return group;
   group = group.personalProjection?.original ?? group;
   const tempo = tempoFor(group, memberId);

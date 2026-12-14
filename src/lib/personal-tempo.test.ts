@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Group } from "../types";
-import { monday, nextTempo, projectPersonalTempo, tempoEffectiveFrom, validTempoDays } from "./personal-tempo";
+import { activePause, changePause, monday, nextTempo, projectPersonalTempo, tempoEffectiveFrom, validTempoDays } from "./personal-tempo";
 import { todaysReminder } from "./notifications";
 import { getReadingBalance, getNextDay } from "./metrics";
 import { getReadingHomeSummary, getReadingWeekSummary } from "./reading-home";
@@ -133,5 +133,34 @@ describe("personal cadence projection", () => {
     for (const value of [[], [0, 0], [7], [-1], ["1"], null, {}]) expect(validTempoDays(value)).toBe(false);
     expect(validTempoDays([2, 4, 6])).toBe(true);
     expect(() => nextTempo(group(), "m", [], "2026-11-08", 0, "")).toThrow();
+  });
+});
+
+describe("personal pauses", () => {
+  function daily() {
+    const g = structuredClone(group());
+    g.planDays.forEach((day, i) => { day.date = ["2026-11-09", "2026-11-10", "2026-11-11"][i]; });
+    return g;
+  }
+  it("preserves debt and source ids, suppresses reminders and automatically resumes", () => {
+    const g = daily();
+    g.members[0].personalTempo = changePause(g, "m", 2, "2026-11-10", 0, "");
+    expect(projectPersonalTempo(g, "m").planDays.map(d => d.date)).toEqual(["2026-11-09", "2026-11-12", "2026-11-13"]);
+    expect(projectPersonalTempo(g, "other")).toBe(g);
+    expect(getReadingBalance(g, "m", "2026-11-12").overdueReadings).toBe(1);
+    expect(todaysReminder(g, "m", new Date("2026-11-10T12:00Z"), "UTC")).toBeNull();
+    expect(todaysReminder(g, "m", new Date("2026-11-12T12:00Z"), "UTC")?.url).toContain("day=d1");
+    expect(activePause(g, "m", "2026-11-12")).toBeUndefined();
+  });
+  it("keeps completed work in place and resumes an indefinite pause on chosen weekdays", () => {
+    const g = choose(structuredClone(group()), [1,3,5]);
+    g.progress.m.s0 = "2026-11-09T08:00Z";
+    g.members[0].personalTempo = changePause(g, "m", null, "2026-11-09", 1, "");
+    expect(getReadingBalance(g, "m", "2027-01-01").overdueReadings).toBe(0);
+    g.members[0].personalTempo = changePause(g, "m", "resume", "2026-11-14", 2, "");
+    expect(projectPersonalTempo(g, "m").planDays.slice(0, 3).map(d => d.date))
+      .toEqual(["2026-11-09", "2026-11-16", "2026-11-18"]);
+    g.members[0].personalTempo = nextTempo(g, "m", [2], "2026-11-16", 3, "");
+    expect(g.members[0].personalTempo.pauses?.[0].until).toBe("2026-11-14");
   });
 });

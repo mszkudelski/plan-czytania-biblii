@@ -39,7 +39,7 @@ export function formatMemberPace(metrics: MemberMetrics, beforeStart: boolean) {
 // Both reading and group views use calendar dates, regardless of cadence.
 // Today's unfinished reading is due today; future work cannot erase past debt.
 export function getReadingBalance(group: Group, memberId: string, today: string) {
-  group = personalGroup(group, memberId);
+  group = personalGroup(group, memberId, today);
   const completed = group.progress[memberId] ?? {};
   const days = group.planDays.filter(day => day.segments.length > 0);
   const complete = (day: PlanDay) => day.segments.every(segment => completed[segment.id]);
@@ -56,7 +56,7 @@ export function getMemberMetrics(
 ): MemberMetrics {
   const completed = group.progress[memberId] ?? {};
   const allSegments = group.planDays.flatMap((day) => day.segments);
-  const projected = personalGroup(group, memberId);
+  const projected = personalGroup(group, memberId, today);
   const expectedDays = projected.planDays.filter((day) => day.date <= today);
   const expectedSegments = expectedDays.flatMap((day) => day.segments).length;
   const completedSegments = allSegments.filter((segment) => completed[segment.id]).length;
