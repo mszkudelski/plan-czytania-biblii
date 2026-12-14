@@ -36,3 +36,7 @@ For every change affecting frontend behavior, recovery/progress logic, sessions,
 - Production E2E must use the runner and its random per-run cleanup capability. All created groups must be marked at creation and cleaned up in finally plus the always-run CI cleanup step. Never modify existing user plans or clean up by a name prefix alone. Test push subscriptions must be excluded from scheduled delivery. Never commit access tokens, cleanup capabilities, storageState, or request traces.
 
 See [E2E testing](e2e/README.md) for setup and coverage. GitHub branch protection must require the stable `Required CI` check on develop and main.
+
+## Screenshots for the user
+
+Always include screenshots of the finished work in the final reply, without waiting for the user to ask. For UI changes, show the affected screens and key states on mobile. For changes without a visible UI, show the relevant result or verification. Use safe sample data and keep secrets and personal information out of screenshots. If a screenshot cannot be captured, explain why.
