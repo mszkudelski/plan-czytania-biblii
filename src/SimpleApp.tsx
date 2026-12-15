@@ -11,7 +11,7 @@ import { devicePlans, setPlanHidden, useProfileSync } from "./useProfileSync";
 import type { ProfileSnapshot } from "./lib/profile-sync";
 import PersonalTempoSettings, { personalTempoSummary } from "./PersonalTempoSettings";
 import PlanPause from "./PlanPause";
-import { activePause, projectPersonalTempo } from "./lib/personal-tempo";
+import { activePause, pausedCalendar, projectPersonalTempo } from "./lib/personal-tempo";
 import { readingChapters } from "./lib/reading-parts";
 import { groupStartDay, initialRecoveryStart, skippedSegmentIds, type ReadingStartChoice } from "./lib/personal-schedule";
 import PlanReplacement from "./PlanReplacement";
@@ -2270,7 +2270,7 @@ export function Dashboard({
         {progressError && <p className="progress-error" role="alert">{progressError}</p>}
         {tab === "today" && !values.oneSuggestion && access}
         <div hidden={tab !== "today"}>
-          {activePause(visibleGroup, member.id, today) ? <PlanPause group={visibleGroup} credentials={credentials}
+          {activePause(visibleGroup, today) ? <PlanPause group={visibleGroup} credentials={credentials}
             disabled={progressQueue.hasPending} onSaved={next => setGroup(progressQueue.replaceGroup(next))} /> : <TodayView
             key={`${group.id}:${member.id}:${today}:${visibleGroup.planRevision ?? ""}:${member.readingStart?.skippedSegmentIds.length ?? 0}:${member.personalTempo?.version ?? 0}`}
             group={readingGroup}
@@ -2291,7 +2291,7 @@ export function Dashboard({
           />}
         </div>
         {tab === "plan" && (
-          <PlanView group={visibleGroup} member={member} tools={<PlanReadingTools
+          <PlanView group={visibleGroup} member={member} tools={activePause(visibleGroup, today) ? null : <PlanReadingTools
             key={visibleGroup.planRevision ?? ""}
             group={readingGroup} memberId={member.id} today={today} flags={values}
             disabled={!promptReady || !progressReady || progressQueue.hasPending}
@@ -2999,7 +2999,9 @@ function PlanView({
   const completed = Object.keys(progress).length;
   const percent = calculateProgressPercent(completed, total);
   const startDate = firstGroupReadingDate(group);
-  const endDate = group.planDays.at(-1)?.date ?? group.startDate;
+  const calendar = pausedCalendar(group);
+  const endDate = calendar.at(-1)?.date ?? group.startDate;
+  const indefinite = activePause(group, todayIso())?.until === null;
   return (
     <>
       <PageTitle title="Plan" meta={`${group.planDays.length} dni · plan grupy`} />
@@ -3010,7 +3012,7 @@ function PlanView({
         </div>
         <div>
           <span>Koniec</span>
-          <strong>{formatPolishDate(endDate, "shortYear")}</strong>
+          <strong>{indefinite ? "Po wznowieniu" : formatPolishDate(endDate, "shortYear")}</strong>
         </div>
       </section>
       <div className="plan-overview">
@@ -3042,7 +3044,7 @@ function PlanView({
       </section>}
       {tools}
       <section className="plan-days">
-        {group.planDays.map((day) => {
+        {calendar.map((day) => {
           const completed = day.segments.filter(
             (segment) => progress[segment.id],
           ).length;
@@ -3057,7 +3059,7 @@ function PlanView({
               }`}
               key={day.id}
             >
-              <strong>{formatPolishDate(day.date, "short")}</strong>
+              <strong>{indefinite && day.date > todayIso() ? "—" : formatPolishDate(day.date, "short")}</strong>
               <span>
                 {day.segments.map((segment) => segment.label).join(" · ")}
               </span>
@@ -3198,7 +3200,7 @@ type SettingsPage = "pause" | "overview" | "plan" | "days" | "reminders" | "acce
 const settingsTitles: Record<Exclude<SettingsPage, "overview">, string> = {
   plan: "Informacje o planie",
   days: "Moje dni czytania",
-  pause: "Pauza w planie",
+  pause: "Pauza w planie grupy",
   reminders: "Powiadomienia o czytaniu",
   access: "Dostęp i urządzenia",
   transfer: "Połącz inne urządzenie",
@@ -3256,7 +3258,7 @@ function SettingsView({
   savingProgress: boolean;
   onReplace: (group: Group) => void;
 }) {
-  const adminPage = requestedPage === "groupPlan" || requestedPage === "members";
+  const adminPage = requestedPage === "pause" || requestedPage === "groupPlan" || requestedPage === "members";
   const page = adminPage && !member.isAdmin ? "overview" : requestedPage;
   const account = useAccount();
   const onOverview = page === "overview";
@@ -3303,8 +3305,6 @@ function SettingsView({
             <h2 id="settings-reading-title">Moje czytanie</h2>
             <div className="settings-card settings-menu">
               <SettingsRow label={settingsTitles.days} note={tempo} icon="today" target="days" disabled={savingProgress} onClick={() => onNavigate("days")} />
-              <SettingsRow label={settingsTitles.pause} icon="today" target="pause" disabled={savingProgress}
-                note={activePause(group, member.id, todayIso()) ? "Plan wstrzymany" : "Na kilka dni lub do odwołania"} onClick={() => onNavigate("pause")} />
               <SettingsRow label="Przypomnienia" note={reminderSummary} icon="bell" target="reminders" onClick={() => onNavigate("reminders")} />
             </div>
           </section>
@@ -3329,6 +3329,8 @@ function SettingsView({
             <div className="settings-card settings-menu">
               <SettingsRow label={settingsTitles.members} note="Zarządzaj dostępem i rolami uczestników" icon="group"
                 target="members" onClick={() => onNavigate("members")} />
+              <SettingsRow label={settingsTitles.pause} icon="today" target="pause" disabled={savingProgress}
+                note={activePause(group, todayIso()) ? "Plan grupy wstrzymany" : "Dla całej grupy na kilka dni lub do odwołania"} onClick={() => onNavigate("pause")} />
               <SettingsRow label={settingsTitles.groupPlan} note="Zmień harmonogram lub zacznij plan od początku" icon="book"
                 target="groupPlan" onClick={() => onNavigate("groupPlan")} />
             </div>
@@ -3346,15 +3348,15 @@ function SettingsView({
         {page === "plan" && <section className="settings-card" aria-label="Harmonogram grupy">
           <dl className="settings-plan-dates">
             <Setting label="Rozpoczęcie" value={formatPolishDate(firstGroupReadingDate(group), "shortYear")} />
-            <Setting label="Zakończenie" value={formatPolishDate(group.planDays.at(-1)?.date ?? group.startDate, "shortYear")} />
+            <Setting label="Zakończenie" value={activePause(group, todayIso())?.until === null ? "Po wznowieniu" : formatPolishDate(pausedCalendar(group).at(-1)?.date ?? group.startDate, "shortYear")} />
             <Setting label="Dni czytania grupy" value={formatFrequency(group.frequency)} />
           </dl>
           <div className="plan-download">
-            <button type="button" className="small-button" onClick={() => downloadPlanCsv(group)}>Pobierz plan CSV</button>
+            <button type="button" className="small-button" onClick={() => downloadPlanCsv({ ...group, planDays: pausedCalendar(group) })}>Pobierz plan CSV</button>
           </div>
         </section>}
         {page === "pause" && <PlanPause group={group} credentials={credentials} disabled={savingProgress}
-          onSaved={next => { onReplace(next); if (!activePause(next, member.id, todayIso())) back(); }} />}
+          onSaved={next => { onReplace(next); if (!activePause(next, todayIso())) back(); }} />}
         {page === "days" && <>
           <p className="settings-intro">Wybierz dni dla swojego harmonogramu w tym planie.</p>
           <PersonalTempoSettings group={group} member={member} credentials={credentials} onSaved={onReplace}

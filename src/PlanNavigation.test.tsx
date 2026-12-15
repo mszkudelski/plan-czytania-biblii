@@ -353,3 +353,20 @@ it("exposes the reading tools independently and keeps reflections with their fra
   expect(reopened.querySelector("textarea")?.value).toBe("Moja notatka");
   expect(sessionStorage.getItem("reading-dev-count:note_saved")).toBe("1");
 });
+
+it.each([true, false])("limits shared pause controls to admins (admin: %s)", async isAdmin => {
+  const group: Group = { id: "g", name: "Test", createdAt: today, startDate: today,
+    frequency: { kind: "daily", days: [] },
+    members: [{ id: "m", name: "Test", color: "green", isAdmin }],
+    progress: { m: {} }, planPause: { version: 1, pauses: [{ start: today, until: null, keepToday: false }] },
+    planDays: [{ id: "d", index: 0, date: today, title: "", segments: [{ id: "s", label: "Rdz 1", section: "Biblia" }] }] };
+  await act(async () => root.render(<Onboarding group={group} credentials={credentials} ready>
+    <Dashboard group={group} credentials={credentials} setGroup={vi.fn()} onCredentialsChange={vi.fn()}
+      theme="light" onThemeChange={vi.fn()} promptReady refreshing={false} syncMessage="" onRefresh={vi.fn()} onLeave={vi.fn()} />
+  </Onboarding>));
+  expect(container.textContent).toContain("Plan grupy wstrzymany");
+  expect(Boolean(button("Wznów plan grupy"))).toBe(isAdmin);
+  await click(button("Ustawienia"));
+  expect(Boolean(container.querySelector('.settings-admin [data-settings-target="pause"]'))).toBe(isAdmin);
+  expect(container.querySelectorAll('[data-settings-target="pause"]')).toHaveLength(isAdmin ? 1 : 0);
+});

@@ -23,7 +23,7 @@ export type PlanDay = {
 };
 
 export type PlanPause = { start: string; until: string | null; keepToday: boolean };
-export type PersonalTempo = { pauses?: PlanPause[]; version: number; planRevision: string; changes: Array<{ days: number[]; effectiveFrom: string }> };
+export type PersonalTempo = { version: number; planRevision: string; changes: Array<{ days: number[]; effectiveFrom: string }> };
 
 export type Member = {
   dailySummary?: { date: string; status: string; percent: number };
@@ -36,6 +36,7 @@ export type Member = {
 };
 
 export type Group = {
+  planPause?: { version: number; pauses: PlanPause[] };
   personalProjection?: { memberId: string; original: Group };
   id: string;
   // Analytics identity is independent of group access and participant identity.

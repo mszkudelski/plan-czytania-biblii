@@ -75,7 +75,7 @@ function readingReminderPayload(group: Group, dayId: string, labels: string[], t
 export function todaysReminder(group: Group, memberId: string, now: Date, timeZone: string) {
   if (!group.members.some(member => member.id === memberId)) return null;
   const { date } = localReminderClock(now, timeZone);
-  if (activePause(group, memberId, date)) return null;
+  if (activePause(group, date)) return null;
   group = personalGroup(group, memberId, date);
   const day = group.planDays.find(day => day.date === date);
   const segments = day?.segments ?? [];

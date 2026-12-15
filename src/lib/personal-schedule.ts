@@ -1,4 +1,4 @@
-import { projectPersonalTempo } from "./personal-tempo";
+import { pausedCalendar, projectPersonalTempo } from "./personal-tempo";
 import type { Group, Member } from "../types";
 import { todayIso } from "./schedule";
 
@@ -15,12 +15,12 @@ export function readingStartDate(timeZone: unknown = "UTC", now = new Date()) {
 }
 
 export function groupStartDay(group: Group, today = todayIso()) {
-  return group.planDays.find(day => day.date >= today && day.segments.length > 0);
+  return pausedCalendar(group, today).find(day => day.date >= today && day.segments.length > 0);
 }
 
 // Store exact fragment IDs, so the personal choice never rewrites the group calendar.
 export function createReadingStart(group: Group, choice: ReadingStartChoice, today = todayIso()): Member["readingStart"] {
-  const past = group.planDays.filter(day => day.date < today);
+  const past = pausedCalendar(group, today).filter(day => day.date < today);
   if (choice === "group") {
     if (!groupStartDay(group, today)) throw new Error("Harmonogram grupy już się zakończył. Wybierz start od początku.");
     return { skippedSegmentIds: past.flatMap(day => day.segments.map(segment => segment.id)) };
@@ -57,7 +57,7 @@ export function resumeWithGroup(group: Group, memberId: string, today: string) {
   const previous = skippedSegmentIds(group, memberId);
   if (!groupStartDay(group, today)) throw new Error("Harmonogram grupy już się zakończył.");
   const progress = group.progress[memberId] ?? {};
-  for (const day of group.planDays) {
+  for (const day of pausedCalendar(group, today)) {
     if (day.date >= today) continue;
     for (const segment of day.segments) if (!progress[segment.id]) previous.add(segment.id);
   }

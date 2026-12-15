@@ -196,17 +196,24 @@ it("isolates disposable develop profiles and serves the correct view and schedul
   expect((await view(next.profiles[0])).progress[next.profiles[1].memberId][segmentId]).toBeUndefined();
 });
 
-it("validates and stores a pause for the authenticated participant only", async () => {
+it("allows only group admins to pause or resume for every participant", async () => {
   const session = await fixture();
   const base = `/groups/${session.group.id}`;
-  const input = { ...session.credentials, days: 7, expectedVersion: 0, expectedPlanRevision: "", timeZone: "Europe/Warsaw" };
+  const joined = await call(base + "/join", { name: "Uczestnik", inviteToken: session.credentials.inviteToken, readingStart: "beginning" });
+  expect(joined.status).toBe(201);
+  const regular = (await joined.json() as { credentials: Credentials }).credentials;
+  const input = { ...session.credentials, scope: "group", days: 7, expectedVersion: 0, expectedPlanRevision: "", timeZone: "Europe/Warsaw" };
   const path = base + "/plan-pause";
+  expect((await call(path, { ...input, ...regular, isAdmin: true })).status).toBe(403);
+  expect((await call(path, { ...input, scope: undefined })).status).toBe(409);
   expect((await call(path, { ...input, token: "invalid" })).status).toBe(401);
   for (const days of [0, -1, 1.5, "1", 3651]) expect((await call(path, { ...input, days })).status).toBe(400);
   expect((await call(path, input)).status).toBe(200);
   expect((await call(path, input)).status).toBe(409);
   const saved = await (await call(base)).json() as Group;
-  expect(saved.members[0].personalTempo?.pauses?.[0].until).toBeTruthy();
+  expect(saved.planPause?.pauses[0].until).toBeTruthy();
+  expect(saved.members.every(member => !member.personalTempo)).toBe(true);
+  expect((await call(path, { ...input, ...regular, days: "resume", expectedVersion: 1 })).status).toBe(403);
   expect(saved.planDays).toEqual(session.group.planDays);
   expect((await call(path, { ...input, days: "resume", expectedVersion: 1 })).status).toBe(200);
   expect((await call(path, { ...input, days: null, expectedVersion: 2 })).status).toBe(200);

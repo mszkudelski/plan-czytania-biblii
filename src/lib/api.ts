@@ -398,7 +398,7 @@ export async function includeSkippedReadings(credentials: Credentials) {
 
 export function savePlanPause(credentials: Credentials, days: number | null | "resume", expectedVersion: number, expectedPlanRevision: string) {
   return request<Group>(`/groups/${credentials.groupId}/plan-pause`, {
-    method: "POST", body: JSON.stringify({ ...credentials, days, expectedVersion, expectedPlanRevision,
+    method: "POST", body: JSON.stringify({ ...credentials, scope: "group", days, expectedVersion, expectedPlanRevision,
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
   });
 }

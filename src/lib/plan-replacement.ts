@@ -74,7 +74,7 @@ export function replacementSummary(group: Group, planDays: PlanDay[]) {
 }
 
 export const PLAN_RESTORE_TTL = 7 * 24 * 60 * 60 * 1000;
-export type SavedPlan = Pick<Group, "planDays" | "startDate" | "frequency" | "progress" | "chapterProgress" | "chapterCompletedAt" | "planTemplate"> & {
+export type SavedPlan = Pick<Group, "planPause" | "planDays" | "startDate" | "frequency" | "progress" | "chapterProgress" | "chapterCompletedAt" | "planTemplate"> & {
   personalTempos?: Record<string, Member["personalTempo"]>;
   readingStarts?: Record<string, Member["readingStart"]>;
   savedAt: string;
@@ -113,7 +113,7 @@ function changeGroupPlan<T extends Group>(group: T, input: PlanReplacementInput,
   reset: boolean): T & { previousPlan: SavedPlan } {
   const savedAt = new Date(now).toISOString();
   const expiresAt = new Date(now + PLAN_RESTORE_TTL).toISOString();
-  const previousPlan: SavedPlan = structuredClone({ planDays: group.planDays, startDate: group.startDate,
+  const previousPlan: SavedPlan = structuredClone({ planPause: group.planPause, planDays: group.planDays, startDate: group.startDate,
     frequency: group.frequency, progress: group.progress, chapterProgress: group.chapterProgress, chapterCompletedAt: group.chapterCompletedAt, planTemplate: group.planTemplate, readingStarts: Object.fromEntries(group.members.map(member => [member.id, member.readingStart])), savedAt, expiresAt });
   if (reset) previousPlan.personalTempos = structuredClone(Object.fromEntries(
     group.members.map(member => [member.id, member.personalTempo]),
@@ -135,7 +135,7 @@ function changeGroupPlan<T extends Group>(group: T, input: PlanReplacementInput,
   }));
   const activeIds = new Set(planDays.flatMap(day => day.segments.map(segment => segment.id)));
   return {
-    ...group, members: group.members.map(member => ({ ...member, personalTempo: undefined, readingStart: !reset && member.readingStart ? {
+    ...group, planPause: undefined, members: group.members.map(member => ({ ...member, personalTempo: undefined, readingStart: !reset && member.readingStart ? {
       ...member.readingStart, skippedSegmentIds: member.readingStart.skippedSegmentIds.filter(id => activeIds.has(id)),
     } : undefined })), previousPlan, planRestore: { savedAt, expiresAt }, planDays, startDate: input.startDate, frequency: input.frequency,
     planTemplate: reset ? group.planTemplate : planTemplate(input.planDays),
@@ -187,7 +187,7 @@ export function restoreGroupPlan<T extends RestorableGroup>(group: T, expectedRe
         } : undefined,
       };
     }),
-    planDays, startDate: saved.startDate, frequency: structuredClone(saved.frequency),
+    planPause: saved.planPause, planDays, startDate: saved.startDate, frequency: structuredClone(saved.frequency),
     planTemplate: saved.planTemplate ?? "unknown",
     planRevision: revision, planVersion: (group.planVersion ?? 0) + 1, progressSegmentIds,
     previousPlan: undefined, planRestore: undefined,

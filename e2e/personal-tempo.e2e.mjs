@@ -158,8 +158,8 @@ test('legacy local prefix and sparse chapter marks migrate after personal days w
   await expect.poll(chapters).toEqual([0, 2]);
 });
 
-test('personal pause survives reload and can be ended from reading', async ({ page, request }) => {
-  const response = await request.post('/api/groups', { data: inputPlan('personal-pause') });
+test('only the admin can pause and resume the group plan', async ({ page, request }) => {
+  const response = await request.post('/api/groups', { data: inputPlan('group-pause') });
   expect(response.status()).toBe(201);
   const session = await response.json();
   test.info().annotations.push({ type: 'test-plan', description: session.group.id });
@@ -167,20 +167,34 @@ test('personal pause survives reload and can be ended from reading', async ({ pa
   await page.evaluate(({ key, credentials }) => localStorage.setItem(key, JSON.stringify(credentials)),
     { key: credentialsKey, credentials: session.credentials });
   await page.reload();
+  const joined = await request.post(`/api/groups/${session.group.id}/join`, {
+    data: { name: 'Uczestnik', inviteToken: session.credentials.inviteToken, readingStart: 'beginning' },
+  });
+  expect(joined.status()).toBe(201);
+  const participant = (await joined.json()).credentials;
   for (const indefinite of [false, true]) {
     await tab(page, 'Ustawienia').click();
-    await page.getByRole('button', { name: 'Pauza w planie' }).click();
+    await page.getByRole('button', { name: 'Pauza w planie grupy' }).click();
     if (indefinite) await page.getByRole('button', { name: 'Do odwołania' }).click();
     else await page.getByLabel('Liczba dni od dziś').fill('3');
-    await page.getByRole('button', { name: 'Wstrzymaj plan' }).click();
-    await expect(page.getByRole('heading', { name: 'Plan wstrzymany' })).toBeVisible();
+    await page.getByRole('button', { name: 'Wstrzymaj plan grupy' }).click();
+    await expect(page.getByRole('heading', { name: 'Plan grupy wstrzymany' })).toBeVisible();
     await tab(page, 'Czytaj').click();
     await page.reload();
-    await expect(page.getByText(indefinite ? /Pauza trwa do odwołania/ : /Plan wznowi się/)).toBeVisible();
+    await expect(page.getByText(indefinite ? /Plan wznowi administrator grupy/ : /Plan wznowi się/)).toBeVisible();
     const saved = await readGroup(request, session);
     expect(saved.planDays).toEqual(session.group.planDays);
-    expect(saved.progress).toEqual(session.group.progress);
-    await page.getByRole('button', { name: 'Wznów plan' }).click();
-    await expect(page.getByRole('heading', { name: 'Plan wstrzymany' })).toBeHidden();
+    expect(saved.progress[session.credentials.memberId]).toEqual(session.group.progress[session.credentials.memberId]);
+    await page.evaluate(({ key, participant }) => localStorage.setItem(key, JSON.stringify(participant)), { key: credentialsKey, participant });
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Plan grupy wstrzymany' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Wznów plan grupy' })).toHaveCount(0);
+    await tab(page, 'Ustawienia').click();
+    await expect(page.getByRole('button', { name: 'Pauza w planie grupy' })).toHaveCount(0);
+    await page.evaluate(({ key, credentials }) => localStorage.setItem(key, JSON.stringify(credentials)), { key: credentialsKey, credentials: session.credentials });
+    await page.reload();
+    await tab(page, 'Czytaj').click();
+    await page.getByRole('button', { name: 'Wznów plan grupy' }).click();
+    await expect(page.getByRole('heading', { name: 'Plan grupy wstrzymany' })).toBeHidden();
   }
 });
