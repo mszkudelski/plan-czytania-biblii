@@ -1,3 +1,4 @@
+import { personalGroup } from "./lib/personal-schedule";
 import ProfileSyncSetup from "./ProfileSyncSetup";
 import { setPlanHidden, useProfileSync } from "./useProfileSync";
 import type { ProfileSnapshot } from "./lib/profile-sync";
@@ -2841,10 +2842,11 @@ function GroupView({ group, member, onInvite }: {
   member: Member;
   onInvite: () => void;
 }) {
+  const today = todayIso();
   const ranking = group.members
     .map((person) => ({
       ...person,
-      metrics: getMemberMetrics(group, person.id),
+      metrics: getMemberMetrics(group, person.id, today),
     }))
     .sort(
       (a, b) =>
@@ -2869,7 +2871,7 @@ function GroupView({ group, member, onInvite }: {
       />
       <section className="simple-list" aria-label="Postęp grupy">
         {ranking.map((person, index) => (
-          <div className="member-row" key={person.id}>
+          <MemberRow key={person.id} group={group} member={member} person={person} today={today}>
             <span className="rank-number">{index + 1}</span>
             <span className="simple-avatar" style={{ background: person.color }}>
               {initials(person.name)}
@@ -2894,11 +2896,63 @@ function GroupView({ group, member, onInvite }: {
                 {person.metrics.paceDays} d.
               </b>
             </div>
-          </div>
+          </MemberRow>
         ))}
       </section>
     </>
   );
+}
+
+type ReadingProps = { group: Group; member: Member; person: Member; today: string };
+
+export function MemberRow({ children, ...props }: ReadingProps & { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const { person, member } = props;
+  const allowed = member.isAdmin;
+  return <div className="member-row">
+    {children}
+    {allowed && <button className="reading-details-trigger" aria-haspopup="dialog"
+      aria-label={`Szczegóły czytania: ${person.name}`} onClick={() => setOpen(true)}>›</button>}
+    {allowed && open && <dialog className="reading-details" aria-label={`Postęp: ${person.name}`}
+      ref={node => { if (node && !node.open) node.showModal(); }} onClose={() => setOpen(false)}>
+      <form method="dialog"><button aria-label="Zamknij">×</button></form>
+      <ReadingDetails {...props} />
+    </dialog>}
+  </div>;
+}
+
+export function ReadingDetails({ group, member, person, today }: ReadingProps) {
+  if (!member.isAdmin) return null;
+  const { id } = person;
+  const plan = personalGroup(group, id);
+  const progress = plan.progress[id] ?? {};
+  const metrics = getMemberMetrics(group, id, today);
+  function section(ahead: boolean) {
+    const rows = plan.planDays.flatMap(day => {
+      if (ahead ? day.date <= today : day.date >= today) return [];
+      const labels = day.segments.flatMap(segment => {
+        if (progress[segment.id]) return ahead ? [segment.label] : [];
+        const marks = plan.chapterProgress?.[id]?.[segment.id];
+        if (!marks?.length) return ahead ? [] : [segment.label];
+        return readingChapters(segment).filter((_, index) => marks.includes(index) === ahead);
+      });
+      return labels.length ? [{ day, labels }] : [];
+    });
+    return <section>
+      <h3>{ahead ? "Przeczytane z wyprzedzeniem" : "Zaległości"} <em>{rows.length}</em></h3>
+      {rows.length ? <ul>{rows.map(({day, labels}) => <li key={day.id}>
+        <time dateTime={day.date}>{formatPolishDate(day.date, "shortYear")}</time>
+        {labels.join(" · ")}
+      </li>)}</ul> : <p>{ahead ? "Brak czytań z wyprzedzeniem." : "Brak zaległości."}</p>}
+    </section>;
+  }
+  return <>
+    <h2>{person.name}</h2>
+    <p>{formatProgressPercent(metrics.progressPercent)}% planu · {metrics.completedSegments} z {metrics.totalSegments} fragmentów</p>
+    {section(false)}
+    {section(true)}
+    <footer>Daty według osobistego planu. Czytanie z wyprzedzeniem zwiększa procent planu, ale nie zmniejsza zaległości.</footer>
+  </>;
 }
 
 function GroupMembersSettings({ credentials, group, member, onRemove, onRoleChange, busyMember }: {
