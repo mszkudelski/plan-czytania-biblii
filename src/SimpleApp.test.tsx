@@ -1,3 +1,4 @@
+import { MemberRow, ReadingDetails } from "./GroupOverview";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DayCard, TodayView } from "./SimpleApp";
@@ -117,5 +118,32 @@ describe("catch-up controls after the backlog is cleared", () => {
     expect(html).toContain("reading-extra");
     expect(html).toContain("Do nadrobienia");
     expect(html).not.toContain("Na bieżąco");
+  });
+});
+
+describe("admin reading details", () => {
+  it("shows three missed dates, partial chapters and future marks but excludes today", () => {
+    const group = plan();
+    group.planDays = [11,12,13,14,15].map((n, index) => ({
+      id: String(n), index, date: `2026-10-${n}`, title: "",
+      segments: [{ id: String(n), label: `Ps ${n}`, section: "Biblia" }],
+    }));
+    group.planDays[2].segments[0].label = "Rdz 1–3";
+    group.chapterProgress = { member: { "13": [0,2] } };
+    group.progress.member["15"] = TODAY;
+    const person = group.members[0];
+    const html = renderToStaticMarkup(<ReadingDetails group={group} member={person} person={person} today={TODAY} />);
+    expect(html).toContain("Zaległości <em>3");
+    expect(html).toContain("Rdz 2");
+    expect(html).not.toContain("Rdz 1");
+    expect(html).not.toContain("Ps 14");
+    expect(html).toContain("Ps 15");
+  });
+  it("does not offer details to a participant", () => {
+    const group = plan();
+    const person = group.members[0];
+    const member = { ...person, id: "visitor", isAdmin: false };
+    const html = renderToStaticMarkup(<MemberRow {...{group, member, person, today: TODAY}}>Jan</MemberRow>);
+    expect(html).not.toContain("button");
   });
 });

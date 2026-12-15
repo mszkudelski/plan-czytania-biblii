@@ -145,6 +145,12 @@ for (const width of [1280, 390]) {
     await page.goto('/');
     await tab(page, 'Grupa').click();
     await expect(page.locator('.member-row').filter({ hasText: 'Anna E2E' }).filter({ hasText: '16,5% planu' })).toBeVisible();
+    const detailsRow = page.locator(".member-row").filter({ hasText: "16,5% planu" });
+    await detailsRow.getByRole("button", { name: "Szczegóły czytania: Anna E2E" }).click();
+    const details = page.getByRole("dialog", { name: "Postęp: Anna E2E" });
+    await expect(details).toContainText("1 z 6 fragmentów");
+    await details.getByRole("button", { name: "Zamknij" }).click();
+    await expect(details).toHaveCount(0);
     await expect(page.getByRole('button', { name: /Zarządzaj profilem/ })).toHaveCount(0);
     await openSettings(page, 'Osoby i uprawnienia');
     const row = page.locator('.settings-member').filter({ hasText: 'Anna E2E' }).filter({ hasText: '16,5% planu' });
@@ -175,6 +181,7 @@ for (const width of [1280, 390]) {
       await expect(reading(device, 'Rdz 1')).toHaveAttribute('aria-pressed', 'true');
       await tab(device, 'Grupa').click();
       await expect(device.locator('.member-row')).toHaveCount(3);
+      await expect(device.getByRole("button", { name: /Szczegóły czytania/ })).toHaveCount(0);
       await expect(device.getByRole('button', { name: /Zarządzaj profilem/ })).toHaveCount(0);
       await device.reload();
       await expect(device.locator('.member-row')).toHaveCount(3);

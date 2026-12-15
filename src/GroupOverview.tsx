@@ -1,6 +1,9 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { personalGroup } from "./lib/personal-schedule";
+import { readingChapters } from "./lib/reading-parts";
+import { formatPolishDate } from "./lib/schedule";
 import { activityStats, participation } from "./lib/participation";
-import { formatMemberPace, getMemberMetrics, firstGroupReadingDate } from "./lib/metrics";
+import { formatProgressPercent, formatMemberPace, getMemberMetrics, firstGroupReadingDate } from "./lib/metrics";
 import type { Group, Member } from "./types";
 
 export type Shortcut = "transfer" | "members" | "groupPlan" | "plan" | "reminders";
@@ -67,11 +70,63 @@ export function Community({ group, member, today }: Pick<Props, "group" | "membe
       before ? "Przed startem" : ended ? "Po ostatnim terminie grupy" : "Dziś bez zaplanowanych czytań"}</h2>
     <p>Grupa widzi dzienny status i może sprawdzić procent planu. Szczegóły czytań widzi administrator.</p>
     <div className="simple-list">{people.map(({ person, status, metrics }) =>
-      <div className="member-row" key={person.id}>
+      <MemberRow key={person.id} group={group} member={member} person={person} today={today}>
         <span className="simple-avatar" style={{ background: person.color }}>{person.name.trim().split(/\s+/).slice(0,2).map(s => s[0]).join("").toUpperCase()}</span>
         <div><strong>{person.name}{member.id === person.id && <small>Ty</small>}</strong>
           {metrics && <span>{formatMemberPace(metrics, before)}</span>}</div>
         <b data-done={status === "Przeczytane"}>{status === "Dzień wolny" && (before || ended) ? "Bez porcji" : status}</b>
-      </div>)}</div>
+      </MemberRow>)}</div>
   </section>;
+}
+
+type ReadingProps = Pick<Props, "group" | "member"> & { person: Member; today: string };
+
+export function MemberRow({ children, ...props }: ReadingProps & { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const { person, member } = props;
+  const allowed = member.isAdmin && !person.dailySummary;
+  return <div className="member-row">
+    {children}
+    {allowed && <button className="reading-details-trigger" aria-haspopup="dialog"
+      aria-label={`Szczegóły czytania: ${person.name}`} onClick={() => setOpen(true)}>›</button>}
+    {allowed && open && <dialog className="reading-details" aria-label={`Postęp: ${person.name}`}
+      ref={node => { if (node && !node.open) node.showModal(); }} onClose={() => setOpen(false)}>
+      <form method="dialog"><button aria-label="Zamknij">×</button></form>
+      <ReadingDetails {...props} />
+    </dialog>}
+  </div>;
+}
+
+export function ReadingDetails({ group, member, person, today }: ReadingProps) {
+  if (!member.isAdmin || person.dailySummary) return null;
+  const { id } = person;
+  const plan = personalGroup(group, id, today);
+  const progress = plan.progress[id] ?? {};
+  const metrics = getMemberMetrics(group, id, today);
+  function section(ahead: boolean) {
+    const rows = plan.planDays.flatMap(day => {
+      if (ahead ? day.date <= today : day.date >= today) return [];
+      const labels = day.segments.flatMap(segment => {
+        if (progress[segment.id]) return ahead ? [segment.label] : [];
+        const marks = plan.chapterProgress?.[id]?.[segment.id];
+        if (!marks?.length) return ahead ? [] : [segment.label];
+        return readingChapters(segment).filter((_, index) => marks.includes(index) === ahead);
+      });
+      return labels.length ? [{ day, labels }] : [];
+    });
+    return <section>
+      <h3>{ahead ? "Przeczytane z wyprzedzeniem" : "Zaległości"} <em>{rows.length}</em></h3>
+      {rows.length ? <ul>{rows.map(({day, labels}) => <li key={day.id}>
+        <time dateTime={day.date}>{formatPolishDate(day.date, "shortYear")}</time>
+        {labels.join(" · ")}
+      </li>)}</ul> : <p>{ahead ? "Brak czytań z wyprzedzeniem." : "Brak zaległości."}</p>}
+    </section>;
+  }
+  return <>
+    <h2>{person.name}</h2>
+    <p>{formatProgressPercent(metrics.progressPercent)}% planu · {metrics.completedSegments} z {metrics.totalSegments} fragmentów</p>
+    {section(false)}
+    {section(true)}
+    <footer>Daty według osobistego planu. Czytanie z wyprzedzeniem zwiększa procent planu, ale nie zmniejsza zaległości.</footer>
+  </>;
 }

@@ -1,7 +1,7 @@
 import { BibleSettings, PlanReadingTools, PortionCheckbox } from "./ReadingTools";
 import { bibleEditionKey, bibleLink, countEvent, defaultBibleEdition, readBibleEdition } from "./lib/reading-tools";
 import { UxContext, useSwitches, useUx } from "./UxSwitches";
-import { AccessChecklist, AdminOverview, Community, type Shortcut } from "./GroupOverview";
+import { AccessChecklist, AdminOverview, Community, MemberRow, type Shortcut } from "./GroupOverview";
 import { PlanFinish, ReturnChoices, StageNote } from "./ReadingStages";
 import { getRecoveryEstimate } from "./lib/reading-home";
 import { refreshMembers, resumeAtGroup } from "./lib/api";
@@ -3113,7 +3113,7 @@ function GroupView({ group, member, onInvite, open, access }: {
       {flags.community ? <Community group={group} member={member} today={today} /> :
       <section className="simple-list" aria-label="Postęp grupy">
         {ranking.map((person, index) => (
-          <div className="member-row" key={person.id}>
+          <MemberRow key={person.id} group={group} member={member} person={person} today={today}>
             <span className="rank-number">{index + 1}</span>
             <span className="simple-avatar" style={{ background: person.color }}>
               {initials(person.name)}
@@ -3137,7 +3137,7 @@ function GroupView({ group, member, onInvite, open, access }: {
                 {person.dailySummary ? person.dailySummary.status : formatMemberPace(person.metrics, beforeStart)}
               </b>
             </div>
-          </div>
+          </MemberRow>
         ))}
       </section>}
     </>
