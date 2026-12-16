@@ -27,12 +27,13 @@ export default function PlanPause({ group, credentials, disabled, onSaved }: {
       setError(cause instanceof Error ? cause.message : "Nie udało się zapisać zmiany.");
     } finally { setBusy(false); }
   }
-  return <section className="settings-card plan-pause" aria-label="Przerwa w czytaniu">
+  return <section className={`settings-card plan-pause${pause ? " pause-notice" : ""}`} aria-label="Przerwa w czytaniu">
     {pause ? <>
       <h2>Plan grupy wstrzymany</h2>
-      <p>{pause.until ? `Plan wznowi się ${formatPolishDate(pause.until, "shortYear")}.` : "Plan wznowi administrator grupy."} Twój postęp jest zapisany.</p>
+      <p>Możesz dalej czytać i zaznaczać postępy. Nie przybędzie Ci zaległości.</p>
+      <p>{pause.until ? `Plan wznowi się ${formatPolishDate(pause.until, "shortYear")}.` : "Plan wznowi administrator grupy."}</p>
     </> : <>
-      <p>Wstrzymasz czytanie dla całej grupy „{group.name}”, także dla siebie.</p>
+      <p>Wstrzymasz harmonogram grupy „{group.name}”. Każdy nadal będzie mógł zaznaczać postępy.</p>
       <div className="simple-segmented">
         <button type="button" aria-pressed={!openEnded} onClick={() => setOpenEnded(false)}>Na kilka dni</button>
         <button type="button" aria-pressed={openEnded} onClick={() => setOpenEnded(true)}>Do odwołania</button>
@@ -42,10 +43,10 @@ export default function PlanPause({ group, credentials, disabled, onSaved }: {
           onChange={event => setDays(event.target.value)} /></label>
         <p aria-live="polite">{valid ? `Plan wznowi się ${formatPolishDate(shiftDate(today, +days), "shortYear")}.` : "Wpisz liczbę całkowitą od 1 do 3650."}</p>
       </>}
+      <p>Podczas przerwy nie będzie przypomnień ani nowych zaległości.</p>
     </>}
-    <p>Podczas przerwy nikt w grupie nie dostanie przypomnień ani nie będzie miał nowych zaległości.</p>
     {error && <p role="alert">{error}</p>}
-    {admin && <button className="small-button" type="button" disabled={disabled || busy || (!pause && !openEnded && !valid)}
+    {admin && <button className={pause ? "link-button" : "small-button"} type="button" disabled={disabled || busy || (!pause && !openEnded && !valid)}
       onClick={save}>{busy ? "Zapisywanie…" : pause ? "Wznów plan grupy" : "Wstrzymaj plan grupy"}</button>}
   </section>;
 }

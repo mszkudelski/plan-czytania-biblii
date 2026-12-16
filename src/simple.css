@@ -2610,3 +2610,22 @@ body:has(.notification-card) .install-app-card { display: none; }
 .reading-details li { display: grid; grid-template-columns: 39% 1fr; gap: 6px; padding: 11px 0; border-top: 1px solid var(--border); font-size: .88rem; }
 .reading-details time { color: var(--muted); }
 .reading-details footer { margin-top: 18px; }
+
+.plan-pause.pause-notice {
+  max-width: none;
+  gap: 5px;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+  background: var(--ahead-soft);
+  border: 1px solid var(--ahead-border);
+}
+.pause-notice h2 { display: flex; align-items: center; gap: 9px; font-size: 17px; }
+.pause-notice h2::before {
+  content: "";
+  width: 4px;
+  height: 14px;
+  border-inline: 4px solid var(--ahead);
+  box-sizing: content-box;
+}
+.pause-notice p { font-size: 14px; line-height: 1.4; }
+.pause-notice .link-button { justify-self: start; margin-top: 3px; }

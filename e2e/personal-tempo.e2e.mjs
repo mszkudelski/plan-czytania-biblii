@@ -159,7 +159,10 @@ test('legacy local prefix and sparse chapter marks migrate after personal days w
 });
 
 test('only the admin can pause and resume the group plan', async ({ page, request }) => {
-  const response = await request.post('/api/groups', { data: inputPlan('group-pause') });
+  const input = inputPlan('group-pause');
+  input.startDate = iso(new Date());
+  input.planDays = [{ ...input.planDays[0], date: input.startDate }];
+  const response = await request.post('/api/groups', { data: input });
   expect(response.status()).toBe(201);
   const session = await response.json();
   test.info().annotations.push({ type: 'test-plan', description: session.group.id });
@@ -189,6 +192,13 @@ test('only the admin can pause and resume the group plan', async ({ page, reques
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Plan grupy wstrzymany' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Wznów plan grupy' })).toHaveCount(0);
+    const mark = page.locator('.simple-readings button').first();
+    for (const completed of [true, false]) {
+      await mark.click();
+      await expect(mark).toHaveAttribute('aria-pressed', String(completed));
+      await expect.poll(async () => Boolean((await readGroup(request, session)).progress[participant.memberId].s0)).toBe(completed);
+      await expect(page.getByRole('heading', { name: 'Plan grupy wstrzymany' })).toBeVisible();
+    }
     await tab(page, 'Ustawienia').click();
     await expect(page.getByRole('button', { name: 'Pauza w planie grupy' })).toHaveCount(0);
     await page.evaluate(({ key, credentials }) => localStorage.setItem(key, JSON.stringify(credentials)), { key: credentialsKey, credentials: session.credentials });

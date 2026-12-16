@@ -2268,10 +2268,12 @@ export function Dashboard({
       <main ref={content} className={`simple-content ${tab === "today" ? "reading-home-content" : ""}`}>
         {syncMessage && <div className="sync-status" role="status" aria-label="Stan połączenia">{syncMessage}</div>}
         {progressError && <p className="progress-error" role="alert">{progressError}</p>}
+        {(tab === "today" || tab === "plan") && activePause(visibleGroup, today) &&
+          <PlanPause group={visibleGroup} credentials={credentials} disabled={progressQueue.hasPending}
+            onSaved={next => setGroup(progressQueue.replaceGroup(next))} />}
         {tab === "today" && !values.oneSuggestion && access}
         <div hidden={tab !== "today"}>
-          {activePause(visibleGroup, today) ? <PlanPause group={visibleGroup} credentials={credentials}
-            disabled={progressQueue.hasPending} onSaved={next => setGroup(progressQueue.replaceGroup(next))} /> : <TodayView
+          <TodayView
             key={`${group.id}:${member.id}:${today}:${visibleGroup.planRevision ?? ""}:${member.readingStart?.skippedSegmentIds.length ?? 0}:${member.personalTempo?.version ?? 0}`}
             group={readingGroup}
             credentials={credentials}
@@ -2288,10 +2290,10 @@ export function Dashboard({
             onToggle={toggle}
             onError={setProgressError}
             onWaitForSegments={ids => progressQueue.waitForSegments(ids.map(id => readingGroup.planDays.flatMap(day => day.segments).find(s => s.id === id)?.personalSource?.segmentId ?? id))}
-          />}
+          />
         </div>
         {tab === "plan" && (
-          <PlanView group={visibleGroup} member={member} tools={activePause(visibleGroup, today) ? null : <PlanReadingTools
+          <PlanView group={visibleGroup} member={member} tools={<PlanReadingTools
             key={visibleGroup.planRevision ?? ""}
             group={readingGroup} memberId={member.id} today={today} flags={values}
             disabled={!promptReady || !progressReady || progressQueue.hasPending}
@@ -2385,6 +2387,8 @@ export function TodayView({
   const [recoveryDetailsOpen, setRecoveryDetailsOpen] = useState(false);
   const recoveryTrigger = useRef<HTMLButtonElement>(null);
   const today = todayIso();
+  const pause = activePause(group, today);
+  const unscheduled = (day: PlanDay) => pause?.until === null && day.date > today;
   const home = getReadingHomeSummary(group, member.id, today);
   const week = getReadingWeekSummary(group, member.id, today);
   const startupPositionSettled = useRef(false);
@@ -2794,7 +2798,7 @@ export function TodayView({
   }
   const showRecoveryControl = canStartRecovery(week.overdueReadings) || recoveryActive;
   const showChoices = Boolean(flags.comeback && actions && week.overdueReadings > 0 && !home.planComplete);
-  const allowChoices = showChoices && (!flags.oneSuggestion || !onboardingOffer);
+  const allowChoices = !pause && showChoices && (!flags.oneSuggestion || !onboardingOffer);
   const previewPortions = recoveryStart ? recoveryPortions : showRecoveryControl || showChoices
     ? projectRecoveryPortions(group, member.id, today, readChapters, getNextDay(group, member.id)?.id ?? "", undefined, chapterMarks)
     : [];
@@ -2885,9 +2889,9 @@ export function TodayView({
     !isReadingDateComplete(item.day, progress, item, readChapters, chapterMarks)) : undefined;
   const nextDate = nextRecovery?.day.date ?? nextDay?.date;
   const nextIndex = nextRecovery ? navigationDays.findIndex(d => d.id === nextRecovery.day.id) : nextUnread;
-  const done = flags.daily && portionCompleted && !home.planComplete && !savingProgress && !finalReadingId &&
+  const done = !pause && flags.daily && portionCompleted && !home.planComplete && !savingProgress && !finalReadingId &&
     displayedDay && (displayedDay.date === today || isRecoveryPortion || (displayedDay.date < today && nextDate && nextDate > displayedDay.date));
-  const portionTitle = displayedDay?.date === today ? "Twoje czytanie na dziś" :
+  const portionTitle = pause ? "Twoje czytanie" : displayedDay?.date === today ? "Twoje czytanie na dziś" :
     displayedDay && displayedDay.date > today ? "Czytanie z wyprzedzeniem" : "Twoje czytanie";
 
   return (
@@ -2908,11 +2912,11 @@ export function TodayView({
       {skippedSegmentIds(group, member.id).size > 0 && <p className="personal-start-notice">Czytasz od miejsca grupy. Wcześniejsze fragmenty są pominięte; możesz je włączyć w zakładce Plan. Procent dotyczy całego planu.</p>}
       {flags.finish && home.planComplete && actions ? <PlanFinish group={group} member={member} {...actions} /> : home.planComplete ? (
         <section className="reading-state is-finished" role="status"><Icon name="check" size={28} /><h2>{skippedSegmentIds(group, member.id).size ? "Twój zakres ukończony" : "Plan ukończony"}</h2></section>
-      ) : home.notStarted ? (
+      ) : !pause && home.notStarted ? (
         <section className="reading-state" role="status"><Icon name="book" size={28} /><div><h2>Plan jeszcze się nie rozpoczął</h2>
           <p>Pierwsze czytanie grupy przypada <time dateTime={home.startDate}>{formatPolishDate(home.startDate, "shortYear")}</time>. Możesz zacząć wcześniej.</p></div></section>
       ) : null}
-      {flags.timeline && actions && !home.planComplete && (!flags.oneSuggestion || (!allowChoices && !onboardingOffer && !done)) && <StageNote group={group} member={member} today={today} reminders={actions.reminders} />}
+      {!pause && flags.timeline && actions && !home.planComplete && (!flags.oneSuggestion || (!allowChoices && !onboardingOffer && !done)) && <StageNote group={group} member={member} today={today} reminders={actions.reminders} />}
       {done && <section className="ux-box ux-done" role="status">
         <h2>{displayedDay.date === today && (!nextDate || nextDate > today || isRecoveryPortion) ? "Na dziś gotowe" : "Porcja przeczytana"}</h2>
         <p>Przeczytano {portionTotal} z {portionTotal}.{nextDate && ` Następna porcja — ${formatPolishDate(nextDate)}.`}</p>
@@ -2921,8 +2925,8 @@ export function TodayView({
       {flags.focus && displayedDay && !done && !home.planComplete && <div className="ux-line ux-reading-title">
         <h2>{portionTitle}</h2><span>{portionDone} z {portionTotal}</span></div>}
       {showReading && displayedDay && <section className="reading-focus" aria-label="Wybrane czytanie" tabIndex={-1}>
-        <DayCard day={displayedDay} progress={displayedProgress} onToggle={toggleDisplayedSegment} restDay={home.restDay && !flags.timeline}
-          afterSchedule={home.scheduleEnded && !home.planComplete}
+        <DayCard day={displayedDay} progress={displayedProgress} onToggle={toggleDisplayedSegment} restDay={!pause && home.restDay && !flags.timeline}
+          afterSchedule={!pause && home.scheduleEnded && !home.planComplete}
           chapters={displayedChapters} splitChapters={splitChapters}
           pendingReading={finalReadingId} disabled={Boolean(finalReadingId)}
           bibleEdition={flags.bibleLinks ? bibleEdition : undefined}
@@ -2932,7 +2936,7 @@ export function TodayView({
               {flags.portionCheckbox && <PortionCheckbox total={portionTotal} done={portionDone}
                 disabled={!promptReady || !chaptersReady || savingProgress || !!finalReadingId || recoveryBusy}
                 change={completed => { void setPortionCompleted(completed); }} />}
-              <time dateTime={displayedDay.date}>{new Intl.DateTimeFormat("pl-PL", { weekday: "short", day: "numeric", month: "long" }).format(new Date(`${displayedDay.date}T12:00:00`))}</time>
+              {unscheduled(displayedDay) ? <strong>Czytanie {displayedIndex + 1}</strong> : <time dateTime={displayedDay.date}>{new Intl.DateTimeFormat("pl-PL", { weekday: "short", day: "numeric", month: "long" }).format(new Date(`${displayedDay.date}T12:00:00`))}</time>}
             </div>
             <div className="reading-head-actions">
               {showReturn && <button type="button" className="reading-return" aria-label="Wróć do swojego miejsca"
@@ -2951,11 +2955,12 @@ export function TodayView({
         <div className="reading-date-strip">
           {visibleDates.map((day, index) => { const complete = dateComplete(day), selected = displayedIndex === visibleStart + index;
             return <button type="button" key={day.id} className={`reading-date ${complete ? "complete" : ""}`} data-day-id={day.id}
-              data-complete={complete} aria-pressed={selected} aria-label={`${formatPolishDate(day.date)}${complete ? ", przeczytane" : ""}`}
+              data-complete={complete} aria-pressed={selected} aria-label={`${unscheduled(day) ? `Czytanie ${visibleStart + index + 1}` : formatPolishDate(day.date)}${complete ? ", przeczytane" : ""}`}
               disabled={Boolean(finalReadingId)}
               onClick={() => selectDay(visibleStart + index)}>
+              {unscheduled(day) ? <><small>Nr</small><strong>{visibleStart + index + 1}</strong></> : <>
               <small>{new Intl.DateTimeFormat("pl-PL", { weekday: "short" }).format(new Date(`${day.date}T12:00:00`)).replace(".", "")}</small>
-              <strong>{new Date(`${day.date}T12:00:00`).getDate()}</strong>{complete && <Icon name="check" size={11} />}
+              <strong>{new Date(`${day.date}T12:00:00`).getDate()}</strong></>}{complete && <Icon name="check" size={11} />}
             </button>;
           })}
         </div>
@@ -2963,7 +2968,7 @@ export function TodayView({
       </nav>}
       {flags.focus && summary}
       <RecoveryPrompt credentials={credentials} overdue={week.overdueReadings} enabled={recoveryActive || home.planComplete}
-        ready={promptReady} active={active && !allowChoices} open={recoveryDetailsOpen} example={previewPortions[0]}
+        ready={promptReady} active={active && !pause && !allowChoices} open={recoveryDetailsOpen} example={previewPortions[0]}
         onOpen={() => setRecoveryDetailsOpen(true)} onClose={closeRecoveryDetails} onEnable={() => changeRecovery(today)} />
     </div>
   );
@@ -3024,7 +3029,7 @@ function PlanView({
           <span style={{ width: `${percent}%` }} />
         </div>
       </div>
-      <section className="reading-week" aria-label="Postęp tygodnia">
+      {!indefinite && <section className="reading-week" aria-label="Postęp tygodnia">
         <div><span>{week.weeklyTotal > 0 && week.weeklyCompleted === week.weeklyTotal ? "Tydzień ukończony" : "W tym tygodniu"}</span>
           <strong data-testid="weekly-readings">{week.weeklyTotal
             ? `${week.weeklyCompleted} z ${week.weeklyTotal} czytań`
@@ -3033,7 +3038,7 @@ function PlanView({
           aria-valuenow={week.weeklyCompleted} aria-valuemin={0} aria-valuemax={week.weeklyTotal}>
           {Array.from({ length: week.weeklyTotal }, (_, index) => <span key={index} className={index < week.weeklyCompleted ? "done" : ""} />)}
         </div>}
-      </section>
+      </section>}
       {skippedDays > 0 && <section className="personal-start-notice" aria-label="Pominięte czytania">
         <p>Pominięte czytania: {skippedDays}. Nie są zaliczone ani zaległe. Procent dotyczy całego planu.</p>
         {!confirmReturn ? <button type="button" className="small-button" onClick={() => setConfirmReturn(true)}>Włącz pominięte czytania</button>
@@ -3053,13 +3058,13 @@ function PlanView({
               type="button"
               data-day-id={day.id}
               onClick={() => onOpenReading(day.id)}
-              aria-label={`Otwórz czytanie: ${formatPolishDate(day.date)}, ${day.segments.map(segment => segment.label).join(" · ")}`}
+              aria-label={`Otwórz czytanie: ${indefinite && day.date > todayIso() ? day.index + 1 : formatPolishDate(day.date)}, ${day.segments.map(segment => segment.label).join(" · ")}`}
               className={`plan-day-row ${
                 completed === day.segments.length ? "complete" : ""
               }`}
               key={day.id}
             >
-              <strong>{indefinite && day.date > todayIso() ? "—" : formatPolishDate(day.date, "short")}</strong>
+              <strong>{indefinite && day.date > todayIso() ? `Nr ${day.index + 1}` : formatPolishDate(day.date, "short")}</strong>
               <span>
                 {day.segments.map((segment) => segment.label).join(" · ")}
               </span>

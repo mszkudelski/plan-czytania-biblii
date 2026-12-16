@@ -212,6 +212,14 @@ it("allows only group admins to pause or resume for every participant", async ()
   expect((await call(path, input)).status).toBe(409);
   const saved = await (await call(base)).json() as Group;
   expect(saved.planPause?.pauses[0].until).toBeTruthy();
+  const segmentId = saved.planDays[0].segments[0].id;
+  for (const completed of [true, false]) {
+    expect((await call(base + "/progress", { ...regular, segmentId, completed })).status).toBe(200);
+    const current = await (await call(base)).json() as Group;
+    expect(Boolean(current.progress[regular.memberId][segmentId])).toBe(completed);
+    expect(current.progress[session.credentials.memberId]).toEqual(saved.progress[session.credentials.memberId]);
+    expect(current.planPause).toEqual(saved.planPause);
+  }
   expect(saved.members.every(member => !member.personalTempo)).toBe(true);
   expect((await call(path, { ...input, ...regular, days: "resume", expectedVersion: 1 })).status).toBe(403);
   expect(saved.planDays).toEqual(session.group.planDays);

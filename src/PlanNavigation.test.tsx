@@ -366,6 +366,16 @@ it.each([true, false])("limits shared pause controls to admins (admin: %s)", asy
   </Onboarding>));
   expect(container.textContent).toContain("Plan grupy wstrzymany");
   expect(Boolean(button("Wznów plan grupy"))).toBe(isAdmin);
+  expect(container.querySelector(".pause-notice")?.textContent).toContain("Możesz dalej czytać");
+  expect(container.querySelector(".reading-rest-hint")).toBeNull();
+  expect(container.querySelector<HTMLButtonElement>(".simple-readings button")?.disabled).toBe(false);
+  expect(container.querySelector(".reading-head-date")?.textContent).toContain("Czytanie 1");
+  await click(button("Plan"));
+  expect(container.querySelector(".pause-notice")).toBeTruthy();
+  expect(container.querySelector(".reading-week")).toBeNull();
+  await click(container.querySelector<HTMLButtonElement>(".plan-day-row")!);
+  expect(container.querySelector(".pause-notice")).toBeTruthy();
+  expect(container.querySelector<HTMLButtonElement>(".simple-readings button")?.disabled).toBe(false);
   await click(button("Ustawienia"));
   expect(Boolean(container.querySelector('.settings-admin [data-settings-target="pause"]'))).toBe(isAdmin);
   expect(container.querySelectorAll('[data-settings-target="pause"]')).toHaveLength(isAdmin ? 1 : 0);
