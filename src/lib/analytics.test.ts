@@ -266,3 +266,16 @@ it("applies the exception allowlist before transmission and drops unexpected err
   for (const privateValue of ["Private name", "secret", "private CSV", "?invite", "context_line", "vars"]) expect(serialized).not.toContain(privateValue);
   expect(sanitizeAnalyticsEvent({ event: "$exception", properties: { $exception_list: [] } } as unknown as CaptureResult)).toBeNull();
 });
+
+it("tracks dashboard help and drops private or invalid dashboard properties", async () => {
+  const { trackGroupAnalytics, count, sanitizeAnalyticsEvent } = await tracker();
+  trackGroupAnalytics(group(), "help", "active");
+  trackGroupAnalytics(group(), "help", "private person");
+  trackGroupAnalytics({ ...group(), analyticsDisabled: true }, "open");
+  const calls = count.mock.calls.filter(([name]) => name === "group_analytics_used");
+  expect(calls).toHaveLength(1);
+  const event = { event: calls[0][0], properties: { ...calls[0][1], member_name: "private" } } as CaptureResult;
+  expect(sanitizeAnalyticsEvent(event)?.properties).toMatchObject({ action: "help", option: "active" });
+  expect(event.properties).not.toHaveProperty("member_name");
+  expect(sanitizeAnalyticsEvent({ ...event, properties: { ...event.properties, option: "private" } })).toBeNull();
+});

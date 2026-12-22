@@ -2,7 +2,7 @@ import type { Group } from "../types";
 import type { CaptureResult, PostHog } from "posthog-js";
 import { installErrorTracking, sanitizeExceptionProperties, type ErrorSource } from "./error-tracking";
 
-type EventName = "$pageview" | "plan_opened" | "reading_progress_saved" | "reading_day_completed";
+type EventName = "group_analytics_used" | "$pageview" | "plan_opened" | "reading_progress_saved" | "reading_day_completed";
 type Properties = Record<string, string | number | boolean>;
 
 let started = false;
@@ -31,7 +31,7 @@ function send(event: EventName, properties?: Properties) {
 }
 
 export function sanitizeAnalyticsEvent(event: CaptureResult | null): CaptureResult | null {
-  if (!event || !["$pageview", "plan_opened", "reading_progress_saved", "reading_day_completed", "$exception"].includes(event.event)) return null;
+  if (!event || !["group_analytics_used", "$pageview", "plan_opened", "reading_progress_saved", "reading_day_completed", "$exception"].includes(event.event)) return null;
   // Explicit, per-event property allowlists keep names, credentials, filenames,
   // invitation URLs and automatically supplied person properties out of events.
   const safe: Record<string, unknown> = {};
@@ -49,7 +49,11 @@ export function sanitizeAnalyticsEvent(event: CaptureResult | null): CaptureResu
       !templates.includes(p.plan_template) || p.analytics_schema !== 2) return null;
     Object.assign(safe, { plan_id: p.plan_id, plan_version: p.plan_version,
       plan_template: p.plan_template, analytics_schema: 2 });
-    if (event.event !== "plan_opened") {
+    if (event.event === "group_analytics_used") {
+      const allowed = groupAnalyticsActions.get(p.action);
+      if (!allowed?.includes(p.option)) return null;
+      Object.assign(safe, { action: p.action, option: p.option });
+    } else if (event.event !== "plan_opened") {
       if (!Number.isInteger(p.day_number) || p.day_number < 1 || p.day_number > 5000) return null;
       safe.day_number = p.day_number;
     }
@@ -155,5 +159,20 @@ export function trackSavedReading(before: Group, after: Group, memberId: string,
     day.segments.every(segment => current[segment.id]) &&
     !oldDay.segments.every(segment => previous[segment.id])) {
     send("reading_day_completed", context);
+  }
+}
+
+const groupAnalyticsActions = new Map([
+  ["open", [""]],
+  ["range", ["7", "30"]],
+  ["help", ["active", "fragments", "average"]],
+  ["pace", ["ahead", "on-time", "behind", "all"]],
+  ["bucket", [""]],
+]);
+
+export function trackGroupAnalytics(group: Group, action: string, option = "") {
+  const properties = planProperties(group);
+  if (properties && groupAnalyticsActions.get(action)?.includes(option)) {
+    send("group_analytics_used", { ...properties, action, option });
   }
 }

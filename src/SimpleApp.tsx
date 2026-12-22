@@ -1,6 +1,7 @@
 import { BibleSettings, PlanReadingTools, PortionCheckbox } from "./ReadingTools";
 import { editions, bibleEditionKey, bibleLink, countEvent, defaultBibleEdition, readBibleEdition } from "./lib/reading-tools";
 import { UxContext, useSwitches, useUx } from "./UxSwitches";
+import { GroupAnalytics } from "./GroupAnalytics";
 import { AccessChecklist, AdminOverview, Community, MemberRow, type Shortcut } from "./GroupOverview";
 import { PlanFinish, ReturnChoices, StageNote } from "./ReadingStages";
 import { getRecoveryEstimate } from "./lib/reading-home";
@@ -15,7 +16,7 @@ import { activePause, pausedCalendar, projectPersonalTempo } from "./lib/persona
 import { readingChapters } from "./lib/reading-parts";
 import { groupStartDay, initialRecoveryStart, skippedSegmentIds, type ReadingStartChoice } from "./lib/personal-schedule";
 import PlanReplacement from "./PlanReplacement";
-import { trackPlanOpened, trackSavedReading } from "./lib/analytics";
+import { trackGroupAnalytics, trackPlanOpened, trackSavedReading } from "./lib/analytics";
 import { downloadPlanCsv } from "./lib/plan-export";
 import Onboarding, { useOnboarding, usePromptOffer } from "./Onboarding";
 import ReminderPrompt from "./ReminderPrompt";
@@ -3096,6 +3097,7 @@ function GroupView({ group, member, onInvite, open, access }: {
   member: Member;
   onInvite: () => void;
 }) {
+  const [analyticsOpen, setAnalyticsOpen] = useState(false);
   const today = todayIso();
   const flags = useUx();
   const beforeStart = today < firstGroupReadingDate(group);
@@ -3126,6 +3128,14 @@ function GroupView({ group, member, onInvite, open, access }: {
           ) : undefined
         }
       />
+      {member.isAdmin && <div className="group-analytics-controls group-analytics-nav" role="group" aria-label="Widoki grupy">
+        <button type="button" className="small-button" aria-pressed={!analyticsOpen} onClick={() => setAnalyticsOpen(false)}>Uczestnicy</button>
+        <button type="button" className="small-button" aria-pressed={analyticsOpen} onClick={() => {
+          if (!analyticsOpen) trackGroupAnalytics(group, "open");
+          setAnalyticsOpen(true);
+        }}>Analityka</button>
+      </div>}
+      {member.isAdmin && analyticsOpen ? <GroupAnalytics group={group} today={today} /> : <>
       {flags.admin && member.isAdmin && <AdminOverview group={group} member={member} today={today} open={open} />}
       {access}
       {flags.community ? <Community group={group} member={member} today={today} /> :
@@ -3158,6 +3168,7 @@ function GroupView({ group, member, onInvite, open, access }: {
           </MemberRow>
         ))}
       </section>}
+      </>}
     </>
   );
 }
