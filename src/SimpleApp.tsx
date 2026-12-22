@@ -3386,7 +3386,7 @@ function ReadingRow({
     <button
       type="button"
       aria-label={href ? `Zaznacz postęp · ${label}` : undefined}
-      className={`${completed ? "checked" : ""} ${isExtra ? "reading-extra" : ""}`}
+      className={`${completed ? "checked" : ""} ${isExtra && !href ? "reading-extra" : ""}`}
       disabled={disabled}
       onClick={() => { void onToggle().catch(() => undefined); }}
       aria-pressed={completed}

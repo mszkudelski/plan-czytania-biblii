@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.mjs';
-import { enableRecovery, recoveryKey, TODAY, expectWeek, createPlan, inputPlan, NOW, openPlan, saveProgress, readGroup, expectSaved, reading, extraReading, browseReading, tab } from './helpers.mjs';
+import { enableRecovery, recoveryKey, TODAY, expectWeek, createPlan, inputPlan, NOW, openPlan, saveProgress, readGroup, expectSaved, reading, extraReading, extraReadingRow, browseReading, tab } from './helpers.mjs';
 
 const date = offset => new Date(NOW.getTime() + offset * 86400000).toISOString().slice(0, 10);
 const restHint = 'Dziś dzień wolny w planie. Możesz czytać dalej we własnym tempie.';
@@ -378,7 +378,7 @@ for (const width of [1280, 390]) {
     // Resume an existing recovery session below the four-day activation threshold.
     await openPlan(page, session, { [recoveryKey(session)]: TODAY });
     await expect(page.getByRole('button', { name: 'Wyłącz nadrabianie', exact: true })).toBeVisible();
-    await expect(extraReading(page)).toContainText('Rdz 2');
+    await expect(extraReadingRow(page)).toContainText('Rdz 2');
     const initialCard = await page.locator('.reading-focus').boundingBox();
     await reading(page, 'Rdz 1').click();
     await reading(page, 'Mt 1').click();
@@ -398,7 +398,7 @@ for (const width of [1280, 390]) {
     await expect(page.locator('.reading-recovery-link')).toHaveCount(0);
     await expect(reading(page, 'Rdz 1')).toHaveAttribute('aria-pressed', 'true');
     await expect(reading(page, 'Mt 1')).toHaveAttribute('aria-pressed', 'true');
-    await expect(extraReading(page)).toContainText('Rdz 2');
+    await expect(extraReadingRow(page)).toContainText('Rdz 2');
     await reading(page, 'Mt 1').click();
     await expectSaved(request, session, ['t0a', 't1a']);
     await expect(reading(page, 'Mt 1')).toHaveAttribute('aria-pressed', 'false');
@@ -429,7 +429,7 @@ for (const width of [1280, 390]) {
     await expect(page.locator('.reading-card-head time')).toHaveAttribute('dateTime', date(0));
     await expect(reading(page, 'Rdz 3')).toBeVisible();
     await expect(reading(page, 'Mt 3')).toBeVisible();
-    await expect(extraReading(page)).toContainText('Rdz 4');
+    await expect(extraReadingRow(page)).toContainText('Rdz 4');
     await expect(page.locator('.reading-date[data-day-id="t0"]')).toBeVisible();
     await expect(page.locator('.reading-date[data-day-id="t1"]')).toBeVisible();
     await expect(page.locator('.reading-date[data-day-id="t2"], .reading-date[data-day-id="t3"]')).toHaveCount(0);
@@ -530,7 +530,7 @@ for (const width of [1280, 390]) {
     await expect(panel.locator('.recovery-example-reading strong')).toHaveText('+ Rdz 2');
     await expectSaved(request, session, []);
     await panel.getByRole('button', { name: 'Włącz', exact: true }).click();
-    await expect(extraReading(page)).toContainText('Rdz 2');
+    await expect(extraReadingRow(page)).toContainText('Rdz 2');
     await page.getByRole('button', { name: 'Następne', exact: true }).click();
     await expect(reading(page, 'Rdz 4')).toBeEnabled();
     await expect(extraReading(page)).toBeDisabled();

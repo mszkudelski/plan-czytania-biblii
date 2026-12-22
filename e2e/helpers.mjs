@@ -132,7 +132,8 @@ export async function openPlan(page, session, cache = {}) {
 export const reading = (page, label) => page.locator('.simple-readings').getByRole('button', { name: `Zaznacz postęp · ${label}`, exact: true }).or(page.locator('.simple-readings button').filter({
   has: page.locator('strong', { hasText: new RegExp('^' + label.replace(/[.*+?^$\{\}()|[\]\\]/g, '\\$&') + '$') }),
 }));
-export const extraReading = page => page.locator('.simple-readings button.reading-extra');
+export const extraReadingRow = page => page.locator('.simple-readings > .reading-extra');
+export const extraReading = page => page.locator('.simple-readings > button.reading-extra, .simple-readings > .reading-extra > button');
 export const tab = (page, name) => page.locator('nav:visible').getByRole('button', { name, exact: true });
 export async function openSettings(page, ...rows) {
   await tab(page, 'Ustawienia').click();

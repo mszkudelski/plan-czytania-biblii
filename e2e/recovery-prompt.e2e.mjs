@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.mjs';
-import { createPlan, inputPlan, NOW, TODAY, openPlan, readGroup, saveProgress, expectSaved, reading, extraReading, tab, expectFloatingPopup } from './helpers.mjs';
+import { createPlan, inputPlan, NOW, TODAY, openPlan, readGroup, saveProgress, expectSaved, reading, extraReading, extraReadingRow, tab, expectFloatingPopup } from './helpers.mjs';
 const path = session => '/api/groups/' + session.group.id + '/recovery-prompt';
 async function preference(request, session, action = 'read', overrides = {}) {
   const response = await request.post(path(session), { data: { ...session.credentials, action, ...overrides } });
@@ -40,7 +40,7 @@ for (const width of [1280, 390]) {
     await expectSaved(request, session, []);
     await dialog.getByRole('button', { name: 'Włącz', exact: true }).click();
     await expect(dialog).not.toBeVisible();
-    await expect(extraReading(page)).toContainText('Rdz 2');
+    await expect(extraReadingRow(page)).toContainText('Rdz 2');
     await expect(extraReading(page)).toBeDisabled();
     await expectSaved(request, session, []);
     await reading(page, 'Rdz 1').click();
@@ -180,7 +180,7 @@ test('direct activation from the notice survives reload without writing reading 
   const notice = page.getByRole('complementary', { name: 'Propozycja nadrabiania' });
   await notice.getByRole('button', { name: 'Włącz', exact: true }).click();
   await expect(notice).not.toBeVisible();
-  await expect(extraReading(page)).toContainText('Rdz 2');
+  await expect(extraReadingRow(page)).toContainText('Rdz 2');
   await expectSaved(request, session, []);
   await page.reload();
   await expect(page.getByRole('button', { name: 'Wyłącz nadrabianie', exact: true })).toBeVisible();
