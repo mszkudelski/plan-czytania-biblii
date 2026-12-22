@@ -571,3 +571,26 @@ test('completed chapter remains visible when reopening a partial range', async (
   await expect(reading(page, 'Rdz 48')).toHaveAttribute('aria-pressed', 'false');
   expect((await readGroup(request, session)).chapterProgress[session.credentials.memberId].genesis).toEqual([0]);
 });
+
+test('Bible links follow the saved edition and leave progress to the checkbox', async ({ page, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const session = await timeline(request, 'bible-links', [0]);
+  await openPlan(page, session);
+  const passage = page.getByRole('link', { name: 'Rdz 1', exact: true });
+  const mark = reading(page, 'Rdz 1');
+  await expect(passage).toHaveAttribute('href', 'https://www.bible.com/pl/bible/138/GEN.1');
+  await expect(passage).toHaveAttribute('target', '_blank');
+  await expect(mark).toHaveAttribute('aria-pressed', 'false');
+  await tab(page, 'Ustawienia').click();
+  await page.getByLabel('Przekład Biblii').selectOption('3490');
+  await page.reload();
+  await expect(page.getByLabel('Przekład Biblii')).toHaveValue('3490');
+  await test.info().attach('Wybor-przekladu', { body: await page.screenshot(), contentType: 'image/png' });
+  await tab(page, 'Czytaj').click();
+  await expect(passage).toHaveAttribute('href', 'https://www.bible.com/pl/bible/3490/GEN.1');
+  await expect(mark).toHaveAttribute('aria-pressed', 'false');
+  await test.info().attach('Link-do-Biblii', { body: await page.screenshot(), contentType: 'image/png' });
+  await mark.click();
+  await expect(mark).toHaveAttribute('aria-pressed', 'true');
+  await expectSaved(request, session, ['t0a']);
+});
