@@ -7,6 +7,10 @@ functions directory. A top-level `*.test.ts` in `netlify/functions/` is deployed
 as a function, and its dotted name breaks deployment. `npm run build` checks
 function entry names before compiling.
 
+## Feature telemetry
+
+Always include telemetry for each new feature in the same change. Define the meaningful user actions and their events, document them in README.md, and test event delivery, deduplication where relevant, and privacy filtering. Use the existing PostHog wrapper and explicit allowlists. Respect production-only collection and analytics exclusions. Never send reading content, personal data, raw URLs, credentials or other sensitive values. Analytics failures must not affect the feature.
+
 ## E2E execution policy
 
 E2E runs automatically only after a push to `main`, against the immutable
