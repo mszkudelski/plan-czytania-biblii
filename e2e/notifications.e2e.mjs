@@ -271,7 +271,7 @@ test('mobile iOS explains installation and keeps the notification panel within t
   await expect(panel.getByRole('button', { name: 'Włącz przypomnienia', exact: true })).toHaveCount(0);
   await expect(panel.getByLabel('Godzina przypomnienia')).toHaveCount(0);
   await panel.getByText('Po instalacji nie widzę swojego planu', { exact: true }).click();
-  await expect(panel).toContainText('Przeniesienie sesji');
+  await expect(panel).toContainText('Dostęp i urządzenia → Otwórz ten plan na innym urządzeniu');
   const size = await page.evaluate(() => ({ width: document.documentElement.scrollWidth, viewport: innerWidth }));
   expect(size.width).toBeLessThanOrEqual(size.viewport);
 });

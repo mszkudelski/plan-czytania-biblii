@@ -100,7 +100,7 @@ test('manual installation is available before reading and opens from settings af
   await mobile(page);
   const owner = await createPlan(request, 'onboarding-manual-install');
   const session = await join(page, owner);
-  await tab(page, 'Ustawienia').click();
+  await openSettings(page, 'Aplikacja');
   await screenshot(page, 'onboarding-install-settings');
   await page.getByRole('button', { name: 'Dodaj aplikację do ekranu głównego', exact: true }).click();
   await expect(page.locator('.install-instructions')).toBeVisible();

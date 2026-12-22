@@ -57,6 +57,8 @@ test('pairs existing device profiles, resolves a conflicting member and synchron
     await expect(confirm).toBeDisabled();
     await phone.getByRole('radio', { name: /z połączonego profilu/ }).check();
     await confirm.click();
+    await expect(phone.locator('.settings-current-plan')).toContainText(phoneOnly.group.name);
+    await tab(phone, 'Czytaj').click();
     await expect(phone.getByRole('heading', { name: phoneOnly.group.name, exact: true })).toBeVisible();
 
     const phonePicker = await openPicker(phone);
