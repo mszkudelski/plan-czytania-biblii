@@ -334,6 +334,18 @@ it("exposes the reading tools independently and keeps reflections with their fra
   expect(edition.value).toBe("138");
   await act(async () => { edition.value = "2095"; edition.dispatchEvent(new Event("change", { bubbles: true })); });
   expect(localStorage.getItem("reading-bible-edition")).toBe("2095");
+  const links = () => container.querySelector<HTMLInputElement>(".bible-toggle input")!;
+  expect(links().checked).toBe(true);
+  await click(links());
+  expect(container.querySelector(".settings-bible")).toBeNull();
+  expect(localStorage.getItem("reading-bible-links")).toBe("off");
+  await click(button("Czytaj"));
+  expect(passage()).toBeNull();
+  expect(button("Rdz 1").getAttribute("aria-pressed")).toBe("false");
+  await click(button("Ustawienia"));
+  await click(button("Aplikacja"));
+  await click(links());
+  expect(container.querySelector<HTMLSelectElement>(".settings-bible select")?.value).toBe("2095");
   await click(button("Czytaj"));
   expect(passage().href).toBe("https://www.bible.com/pl/bible/2095/GEN.1");
   expect(container.querySelector(".bible-hint")).toBeNull();

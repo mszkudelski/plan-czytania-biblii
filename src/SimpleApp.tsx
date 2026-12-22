@@ -2068,6 +2068,15 @@ export function Dashboard({
   readingTitle?: ReactNode;
 }) {
   const { values, controls } = useSwitches(group);
+  const [linksEnabled, setLinksEnabled] = useState(() => {
+    try { return localStorage.getItem("reading-bible-links") !== "off"; }
+    catch { return true; }
+  });
+  function changeLinksEnabled(enabled: boolean) {
+    setLinksEnabled(enabled);
+    try { localStorage.setItem("reading-bible-links", enabled ? "on" : "off"); }
+    catch { /* The in-memory choice still works. */ }
+  }
   const [bibleEdition, setBibleEdition] = useState(readBibleEdition);
   function changeBibleEdition(version: string) {
     setBibleEdition(version);
@@ -2285,7 +2294,7 @@ export function Dashboard({
             actions={{ resume, reminders: () => shortcut("reminders"), history: () => setTab("plan"),
               create: () => onPlanEntry?.("create"), join: () => onPlanEntry?.("join") }}
             member={member}
-            bibleEdition={bibleEdition}
+            bibleEdition={linksEnabled ? bibleEdition : null}
             onboardingOffer={Boolean(onboarding.offer && !onboarding.blocked)}
             onToggle={toggle}
             onError={setProgressError}
@@ -2314,7 +2323,8 @@ export function Dashboard({
         )}
         {tab === "settings" && (
           <SettingsView
-            bibleSettings={values.bibleLinks ? <BibleSettings version={bibleEdition} onChange={changeBibleEdition} /> : undefined}
+            bibleSettings={values.bibleLinks ? <BibleSettings enabled={linksEnabled} onToggle={changeLinksEnabled}
+              version={bibleEdition} onChange={changeBibleEdition} /> : undefined}
             credentials={credentials}
             group={visibleGroup}
             member={member}
@@ -2366,7 +2376,7 @@ export function TodayView({
   readingTitle, actions, onboardingOffer = false, bibleEdition = defaultBibleEdition,
 }: {
   onboardingOffer?: boolean;
-  bibleEdition?: string;
+  bibleEdition?: string | null;
   actions?: { resume: () => Promise<void>; reminders: () => void; history: () => void; create: () => void; join: () => void };
   group: Group;
   credentials: Credentials;
@@ -2929,7 +2939,7 @@ export function TodayView({
           afterSchedule={!pause && home.scheduleEnded && !home.planComplete}
           chapters={displayedChapters} splitChapters={splitChapters}
           pendingReading={finalReadingId} disabled={Boolean(finalReadingId)}
-          bibleEdition={flags.bibleLinks ? bibleEdition : undefined}
+          bibleEdition={flags.bibleLinks && bibleEdition ? bibleEdition : undefined}
           onBibleOpened={() => track("bible_opened")}
           header={<header className="reading-card-head">
             <div className="reading-head-date">

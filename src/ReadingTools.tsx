@@ -8,12 +8,25 @@ import { readingUnits } from "./lib/reading-tools";
 
 type Track = (event: Parameters<typeof countEvent>[0]) => void;
 
-export function BibleSettings({ version, onChange }: { version: string; onChange: (version: string) => void }) {
-  return <label className="settings-bible">Przekład Biblii
-    <select value={version} onChange={event => onChange(event.target.value)}>
-      {Object.entries(editions).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-    </select>
-  </label>;
+export function BibleSettings({ enabled, onToggle, version, onChange }: {
+  enabled: boolean; onToggle: (enabled: boolean) => void;
+  version: string; onChange: (version: string) => void;
+}) {
+  return <div className="bible-options">
+    <label className="bible-toggle">
+      Otwieraj rozdziały w Biblii
+      <input type="checkbox" role="switch" checked={enabled} aria-describedby="bible-toggle-help"
+        onChange={event => onToggle(event.target.checked)} />
+    </label>
+    <div id="bible-toggle-help">{enabled
+      ? "Dotknij nazwy rozdziału, żeby go otworzyć. Postęp zaznaczysz w kwadracie obok."
+      : "Dotknij dowolnego miejsca w wierszu, żeby zaznaczyć postęp."}</div>
+    {enabled && <label className="settings-bible">Przekład Biblii
+      <select value={version} onChange={event => onChange(event.target.value)}>
+        {Object.entries(editions).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+      </select>
+    </label>}
+  </div>;
 }
 
 export function PortionCheckbox({ total, done, disabled, change }: {
