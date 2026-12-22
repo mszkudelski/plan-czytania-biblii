@@ -777,6 +777,13 @@ test('a passage links directly to the chosen translation and the portion box sav
   const passage = page.getByRole('link', { name: 'Rdz 1', exact: true });
   await expect(passage).toHaveAttribute('href', 'https://www.bible.com/pl/bible/138/GEN.1');
   await expect(passage).toHaveAttribute('target', '_blank');
+  const hint = page.getByText('Czytaj prosto z planu');
+  await expect(hint).toBeVisible();
+  await page.getByRole('button', { name: 'Zamknij podpowiedź o Biblii' }).click();
+  await expect(hint).toHaveCount(0);
+  await page.reload();
+  await expect(passage).toBeVisible();
+  await expect(hint).toHaveCount(0);
   await tab(page, 'Ustawienia').click();
   await page.getByRole('button', { name: /^Aplikacja/ }).click();
   await page.getByLabel('Przekład Biblii').selectOption('3490');

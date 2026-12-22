@@ -322,6 +322,11 @@ it("exposes the reading tools independently and keeps reflections with their fra
   const passage = () => container.querySelector<HTMLAnchorElement>('.reading-passage a')!;
   expect(passage().href).toBe("https://www.bible.com/pl/bible/138/GEN.1");
   expect(passage().target).toBe("_blank");
+  expect(container.querySelectorAll(".bible-hint")).toHaveLength(1);
+  expect(container.querySelector(".bible-hint")?.textContent).toContain("Rdz 1");
+  passage().addEventListener("click", event => event.preventDefault(), { once: true });
+  await click(passage());
+  expect(container.querySelector(".bible-hint")).toBeNull();
   expect(button("Zaznacz postęp · Rdz 1").getAttribute("aria-pressed")).toBe("false");
   await click(button("Ustawienia"));
   await click(button("Aplikacja"));
@@ -331,6 +336,7 @@ it("exposes the reading tools independently and keeps reflections with their fra
   expect(localStorage.getItem("reading-bible-edition")).toBe("2095");
   await click(button("Czytaj"));
   expect(passage().href).toBe("https://www.bible.com/pl/bible/2095/GEN.1");
+  expect(container.querySelector(".bible-hint")).toBeNull();
   await click(button("Plan"));
   expect(container.querySelector(".plan-reading-tools")?.textContent).toContain("Szybkie uzupełnianie postępu");
   expect(container.querySelector(".plan-reading-tools")?.textContent).toContain("Moja historia czytania");

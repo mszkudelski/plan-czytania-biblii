@@ -3471,6 +3471,8 @@ function SettingsTransfer({ credentials, groupName }: { credentials: Credentials
   </section>;
 }
 
+const bibleHintKey = "reading-bible-hint-dismissed";
+
 export function DayCard({
   day,
   progress,
@@ -3505,6 +3507,31 @@ export function DayCard({
     onToggle: () => Promise<void>;
   };
 }) {
+  const [hintDismissed, setHintDismissed] = useState(() => {
+    try { return localStorage.getItem(bibleHintKey) === "1"; }
+    catch { return false; }
+  });
+  function dismissHint() {
+    setHintDismissed(true);
+    try { localStorage.setItem(bibleHintKey, "1"); }
+    catch { /* Keep the hint hidden for this view. */ }
+  }
+
+  // Offer the hint only once, even when the first custom label has no link.
+  let hintAvailable = !hintDismissed;
+  function passageProps(label: string) {
+    const href = bibleEdition && bibleLink(label, bibleEdition);
+    const showHint = hintAvailable && href;
+    if (showHint) hintAvailable = false;
+    return {
+      bibleEdition, href, onDismissHint: showHint ? dismissHint : undefined,
+      onBibleOpened: () => {
+        if (!hintDismissed) dismissHint();
+        onBibleOpened?.();
+      },
+    };
+  }
+
   return (
     <section className="simple-day">
       {header}
@@ -3525,14 +3552,14 @@ export function DayCard({
             completed={chapter.completed}
             disabled={disabled}
             pending={pendingReading === segment.id || pendingReading === `${segment.id}:${chapter.index}`}
-            bibleEdition={bibleEdition} onBibleOpened={onBibleOpened}
+            {...passageProps(chapter.label)}
             onToggle={() => onToggle(segment.id, chapter.index)}
           />
         )) : [<ReadingRow key={segment.id} label={segment.label} section={segment.section}
           completed={Boolean(progress[segment.id])} disabled={disabled} pending={pendingReading === segment.id}
           detail={chapters?.[segment.id]?.some(chapter => chapter.completed) && !progress[segment.id]
             ? `Przeczytano ${chapters[segment.id].filter(chapter => chapter.completed).length} z ${chapters[segment.id].length} części` : undefined}
-          bibleEdition={bibleEdition} onBibleOpened={onBibleOpened}
+          {...passageProps(segment.label)}
           onToggle={() => onToggle(segment.id)} />])}
         {extraReading && (
           <ReadingRow
@@ -3541,7 +3568,7 @@ export function DayCard({
             completed={extraReading.completed}
             disabled={disabled || extraReading.disabled}
             pending={pendingReading === "extra"}
-            bibleEdition={bibleEdition} onBibleOpened={onBibleOpened}
+            {...passageProps(extraReading.reading.label)}
             onToggle={extraReading.onToggle}
             isExtra
           />
@@ -3560,9 +3587,12 @@ function ReadingRow({
   isExtra = false,
   pending = false,
   detail,
+  href, onDismissHint,
   bibleEdition,
   onBibleOpened,
 }: {
+  href?: string;
+  onDismissHint?: () => void;
   bibleEdition?: string;
   onBibleOpened?: () => void;
   label: string;
@@ -3574,7 +3604,6 @@ function ReadingRow({
   pending?: boolean;
   detail?: string;
 }) {
-  const href = bibleEdition && bibleLink(label, bibleEdition);
   if (bibleEdition) return <div className={`reading-entry ${completed ? "checked" : ""} ${isExtra ? "reading-extra" : ""}`}>
     <button type="button" className="reading-mark" disabled={disabled}
       aria-label={`Zaznacz postęp · ${label}`} aria-pressed={completed} aria-busy={pending || undefined}
@@ -3586,10 +3615,20 @@ function ReadingRow({
     </button>
     <div className="reading-passage">
       {isExtra && <small className="reading-extra-label"><Icon name="plus" size={12} />{section} · 1 rozdział</small>}
-      {href ? <a href={href} target="_blank" rel="noopener noreferrer" onClick={onBibleOpened}><strong>{label}</strong></a>
+      {href ? <a href={href} target="_blank" rel="noopener noreferrer" onClick={onBibleOpened}><strong>{label}</strong>
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M4 16 16 4M5 4h11v11" />
+        </svg>
+      </a>
         : <strong>{label}</strong>}
       {detail && <small>{detail}</small>}
     </div>
+    {onDismissHint && <aside className="bible-hint">
+      <b>Czytaj prosto z planu</b>
+      Dotknij „{label}”, żeby otworzyć rozdział w serwisie {bibleEdition === "BT" ? "DEON" : "YouVersion"}.
+      Po lekturze zaznacz kwadrat po lewej.
+      <button type="button" aria-label="Zamknij podpowiedź o Biblii" onClick={onDismissHint}>×</button>
+    </aside>}
   </div>;
   return (
     <button
