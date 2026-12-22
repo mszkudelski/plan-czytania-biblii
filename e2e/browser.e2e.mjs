@@ -108,7 +108,7 @@ test('recovery starts at personal progress and adds only one extra row', async (
   await expect(page.getByRole('button', { name: 'Nadrabianie', exact: true })).toBeVisible();
   await expect(page.getByRole('dialog', { name: 'Chcesz włączyć nadrabianie?' })).not.toBeVisible();
   await enableRecovery(page);
-  await expect(page.locator('.simple-readings button')).toHaveCount(3);
+  await expect(page.locator('.simple-readings button[aria-pressed]')).toHaveCount(3);
   await expect(reading(page, 'Rdz 1')).toHaveAttribute('aria-pressed', 'true');
   await expect(reading(page, 'Mt 1')).toHaveAttribute('aria-pressed', 'false');
   await expect(extraReadingRow(page)).toContainText('Rdz 2');
@@ -121,7 +121,7 @@ test('recovery starts at personal progress and adds only one extra row', async (
   await page.reload();
   await expect(extraReadingRow(page)).toContainText('Rdz 2');
   await expect(extraReading(page)).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('.simple-readings button')).toHaveCount(3);
+  await expect(page.locator('.simple-readings button[aria-pressed]')).toHaveCount(3);
   await extraReading(page).click();
   await expectSaved(request, session, ['s0', 's1']);
   await expect(extraReading(page)).toHaveAttribute('aria-pressed', 'false');
@@ -576,7 +576,7 @@ test('ten days behind with three streams catches up after thirty extras, without
   const session = await createParallelPlan(request);
   await openPlan(page, session);
   await enableRecovery(page);
-  await expect(page.locator('.simple-readings button')).toHaveCount(4);
+  await expect(page.locator('.simple-readings button[aria-pressed]')).toHaveCount(4);
   await expect(extraReadingRow(page)).toContainText('Rdz 2');
   await page.getByRole('button', { name: 'Następne', exact: true }).click();
   await expect(extraReadingRow(page)).toContainText('Mt 3');
@@ -588,7 +588,7 @@ test('ten days behind with three streams catches up after thirty extras, without
   await expect(extraReading(page)).toBeVisible();
   await page.getByRole('button', { name: 'Następne', exact: true }).click();
   await expect(extraReading(page)).toHaveCount(0);
-  await expect(page.locator('.simple-readings button')).toHaveCount(3);
+  await expect(page.locator('.simple-readings button[aria-pressed]')).toHaveCount(3);
   for (const book of ['Rdz', 'Mt', 'Ps']) {
     await expect(reading(page, book + ' 41')).toHaveAttribute('aria-pressed', 'false');
   }
@@ -610,7 +610,7 @@ test('real daily writes rotate recovery across all streams and keep the full nor
       ? [['Rdz 3', 'p2s0'], ['Mt 2', 'p1s1'], ['Ps 2', 'p1s2']]
       : [['Rdz 4', 'p3s0'], ['Mt 4', 'p3s1'], ['Ps 3', 'p2s2']];
     const extra = [['Rdz 2', 'p1s0'], ['Mt 3', 'p2s1'], ['Ps 4', 'p3s2']][day];
-    await expect(page.locator('.simple-readings button')).toHaveCount(4);
+    await expect(page.locator('.simple-readings button[aria-pressed]')).toHaveCount(4);
     await expect(extraReadingRow(page)).toContainText(extra[0]);
     await expect(extraReading(page)).toBeDisabled();
     for (const [label, id] of base) {
@@ -620,7 +620,7 @@ test('real daily writes rotate recovery across all streams and keep the full nor
     await extraReading(page).click(); expected.push(extra[1]);
     await expectSaved(request, session, expected);
     await page.reload();
-    await expect(page.locator('.simple-readings button')).toHaveCount(4);
+    await expect(page.locator('.simple-readings button[aria-pressed]')).toHaveCount(4);
     for (const [label] of base) await expect(reading(page, label)).toHaveAttribute('aria-pressed', 'true');
     await expect(extraReadingRow(page)).toContainText(extra[0]);
     await expect(extraReading(page)).toHaveAttribute('aria-pressed', 'true');

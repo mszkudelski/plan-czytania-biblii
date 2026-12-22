@@ -8,7 +8,7 @@ import { projectPersonalTempo } from "./lib/personal-tempo";
 import { readingChapters } from "./lib/reading-parts";
 import { groupStartDay, initialRecoveryStart, skippedSegmentIds, type ReadingStartChoice } from "./lib/personal-schedule";
 import PlanReplacement from "./PlanReplacement";
-import { trackPlanOpened, trackSavedReading } from "./lib/analytics";
+import { trackBibleEvent, type BibleEvent, trackPlanOpened, trackSavedReading } from "./lib/analytics";
 import { downloadPlanCsv } from "./lib/plan-export";
 import Onboarding, { useOnboarding, usePromptOffer } from "./Onboarding";
 import ReminderPrompt from "./ReminderPrompt";
@@ -1973,6 +1973,16 @@ export function Dashboard({
   settingsPlanName?: ReactNode;
   readingTitle?: ReactNode;
 }) {
+  const [linksEnabled, setLinksEnabled] = useState(() => {
+    try { return localStorage.getItem("reading-bible-links") !== "off"; }
+    catch { return true; }
+  });
+  function changeLinksEnabled(enabled: boolean) {
+    setLinksEnabled(enabled);
+    trackBibleEvent(group, enabled ? "bible_links_enabled" : "bible_links_disabled");
+    try { localStorage.setItem("reading-bible-links", enabled ? "on" : "off"); }
+    catch { /* The in-memory choice still works. */ }
+  }
   const [bibleEdition, setBibleEdition] = useState(readBibleEdition);
   const [tab, updateTab] = useState<Tab>(readTab);
   const [settingsPage, setSettingsPage] = useState<SettingsPage>(initialSettingsPage ?? "overview");
@@ -2180,7 +2190,7 @@ export function Dashboard({
             active={tab === "today"}
             requestedReading={requestedReading}
             readingTitle={readingTitle}
-            bibleEdition={bibleEdition}
+            bibleEdition={linksEnabled ? bibleEdition : undefined}
             member={member}
             onToggle={toggle}
             onError={setProgressError}
@@ -2219,7 +2229,10 @@ export function Dashboard({
             theme={theme}
             onThemeChange={onThemeChange}
             bibleEdition={bibleEdition}
+            linksEnabled={linksEnabled}
+            onToggleLinks={changeLinksEnabled}
             onBibleEditionChange={edition => {
+              trackBibleEvent(group, "bible_edition_changed");
               setBibleEdition(edition);
               try { localStorage.setItem(bibleEditionKey, edition); } catch { /* Keep the selection for this session. */ }
             }}
@@ -2711,6 +2724,7 @@ export function TodayView({
       ) : null}
       {showReading && displayedDay && <section className="reading-focus" aria-label="Wybrane czytanie" tabIndex={-1}>
         <DayCard day={displayedDay} progress={displayedProgress} onToggle={toggleDisplayedSegment} restDay={home.restDay}
+          onBibleEvent={event => trackBibleEvent(group, event)}
           bibleEdition={bibleEdition} chapters={displayedChapters} splitChapters={splitChapters}
           pendingReading={finalReadingId} disabled={Boolean(finalReadingId)}
           header={<header className="reading-card-head">
@@ -3014,7 +3028,7 @@ function GroupMembersSettings({ credentials, group, member, onRemove, onRoleChan
   );
 }
 
-type SettingsPage = "overview" | "plan" | "days" | "reminders" | "access" | "transfer" | "recovery" | "logout" | "app" | "members" | "groupPlan";
+type SettingsPage = "overview" | "plan" | "days" | "reminders" | "access" | "transfer" | "recovery" | "logout" | "app" | "bible" | "members" | "groupPlan";
 
 const settingsTitles: Record<Exclude<SettingsPage, "overview">, string> = {
   plan: "Informacje o planie",
@@ -3025,6 +3039,7 @@ const settingsTitles: Record<Exclude<SettingsPage, "overview">, string> = {
   recovery: "Odzyskiwanie dostępu",
   logout: "Wyloguj z tego planu",
   app: "Aplikacja",
+  bible: "Linki do Biblii",
   members: "Osoby i uprawnienia",
   groupPlan: "Plan grupy",
 };
@@ -3056,7 +3071,7 @@ function SettingsRow({ label, note, icon, target, onClick, dialog, disabled, dan
 
 function SettingsView({
   credentials, group, member, onLeave, planPicker, planName, page: requestedPage, onNavigate, onRemove, onRoleChange, busyMember,
-  onProfileSync, theme, onThemeChange, bibleEdition, onBibleEditionChange, savingProgress, onReplace,
+  onProfileSync, theme, onThemeChange, linksEnabled, onToggleLinks, bibleEdition, onBibleEditionChange, savingProgress, onReplace,
 }: {
   credentials: Credentials;
   group: Group;
@@ -3072,6 +3087,8 @@ function SettingsView({
   onProfileSync?: () => void;
   theme: Theme;
   onThemeChange: (theme: Theme) => void;
+  linksEnabled: boolean;
+  onToggleLinks: (enabled: boolean) => void;
   bibleEdition: string;
   onBibleEditionChange: (edition: string) => void;
   savingProgress: boolean;
@@ -3123,12 +3140,9 @@ function SettingsView({
             <h2 id="settings-reading-title">Moje czytanie</h2>
             <div className="settings-card settings-menu">
               <SettingsRow label={settingsTitles.days} note={tempo} icon="today" target="days" disabled={savingProgress} onClick={() => onNavigate("days")} />
+              <SettingsRow label={settingsTitles.bible} target="bible" icon="book" onClick={() => onNavigate("bible")}
+                note={linksEnabled ? editions[bibleEdition as keyof typeof editions] : "Wyłączone"} />
               <SettingsRow label="Przypomnienia" note={reminderSummary} icon="bell" target="reminders" onClick={() => onNavigate("reminders")} />
-              <label className="settings-bible">Przekład Biblii
-                <select value={bibleEdition} onChange={event => onBibleEditionChange(event.target.value)}>
-                  {Object.entries(editions).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-                </select>
-              </label>
             </div>
           </section>
           <section aria-labelledby="settings-access-title">
@@ -3200,6 +3214,23 @@ function SettingsView({
           <div className="access-actions">
             <button type="button" className="logout-button" onClick={onLeave}>Wyloguj z tego urządzenia</button>
             <button type="button" className="link-button" onClick={back}>Anuluj</button>
+          </div>
+        </section>}
+        {page === "bible" && <section className="settings-card settings-app-options">
+          <div className="bible-options">
+            <label className="bible-toggle">
+              Otwieraj rozdziały w Biblii
+              <input type="checkbox" role="switch" checked={linksEnabled} aria-describedby="bible-toggle-help"
+                onChange={event => onToggleLinks(event.target.checked)} />
+            </label>
+            <div id="bible-toggle-help">{linksEnabled
+              ? "Dotknij nazwy rozdziału, żeby go otworzyć. Postęp zaznaczysz w kwadracie obok."
+              : "Dotknij dowolnego miejsca w wierszu, żeby zaznaczyć postęp."}</div>
+            {linksEnabled && <label className="settings-bible">Przekład Biblii
+              <select value={bibleEdition} onChange={event => onBibleEditionChange(event.target.value)}>
+                {Object.entries(editions).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              </select>
+            </label>}
           </div>
         </section>}
         {page === "app" && <section className="settings-card settings-app-options">
@@ -3281,6 +3312,8 @@ function SettingsTransfer({ credentials, groupName }: { credentials: Credentials
   </section>;
 }
 
+const bibleHintKey = "reading-bible-hint-dismissed";
+
 export function DayCard({
   day,
   progress,
@@ -3292,7 +3325,7 @@ export function DayCard({
   disabled = false,
   chapters,
   splitChapters = false,
-  bibleEdition,
+  bibleEdition, onBibleEvent,
 }: {
   header?: ReactNode;
   restDay?: boolean;
@@ -3304,6 +3337,7 @@ export function DayCard({
   chapters?: Record<string, { label: string; index: number; completed: boolean }[]>;
   splitChapters?: boolean;
   bibleEdition?: string;
+  onBibleEvent?: (event: BibleEvent) => void;
   extraReading?: {
     reading: RecoveryReading;
     completed: boolean;
@@ -3311,6 +3345,60 @@ export function DayCard({
     onToggle: () => Promise<void>;
   };
 }) {
+  const [hintDismissed, setHintDismissed] = useState(() => {
+    try { return localStorage.getItem(bibleHintKey) === "1"; }
+    catch { return false; }
+  });
+  const reported = useRef(false);
+  const hint = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const node = hint.current;
+    if (!node || reported.current || !onBibleEvent) return;
+    function report() {
+      if (reported.current) return;
+      reported.current = true;
+      onBibleEvent?.("bible_hint_shown");
+    }
+    if (typeof IntersectionObserver === "undefined") return report();
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        report();
+        observer.disconnect();
+      }
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [day, bibleEdition, hintDismissed, onBibleEvent, splitChapters, chapters]);
+  function dismissHint() {
+    setHintDismissed(true);
+    try { localStorage.setItem(bibleHintKey, "1"); }
+    catch { /* Keep the hint hidden for this view. */ }
+  }
+
+  // Offer the hint only once, even when the first custom label has no link.
+  let hintAvailable = !hintDismissed;
+  function passageProps(label: string) {
+    const href = bibleEdition && bibleLink(label, bibleEdition);
+    const showHint = hintAvailable && href;
+    if (showHint) hintAvailable = false;
+    return {
+      href,
+      hint: showHint && <aside className="bible-hint" ref={hint}>
+        <b>Czytaj prosto z planu</b>
+        Dotknij „{label}”, żeby otworzyć rozdział w serwisie {bibleEdition === "BT" ? "DEON" : "YouVersion"}.
+        Po lekturze zaznacz kwadrat po lewej.
+        <button type="button" aria-label="Zamknij podpowiedź o Biblii" onClick={() => {
+          dismissHint();
+          onBibleEvent?.("bible_hint_dismissed");
+        }}>×</button>
+      </aside>,
+      onBibleOpened: () => {
+        if (!hintDismissed) dismissHint();
+        onBibleEvent?.("bible_opened");
+      },
+    };
+  }
+
   return (
     <section className="simple-day">
       {header}
@@ -3324,14 +3412,14 @@ export function DayCard({
           <ReadingRow
             key={`${segment.id}:${chapter.index}`}
             label={chapter.label}
-            bibleEdition={bibleEdition}
+            {...passageProps(chapter.label)}
             section={segment.section}
             completed={chapter.completed}
             disabled={disabled}
             pending={pendingReading === segment.id || pendingReading === `${segment.id}:${chapter.index}`}
             onToggle={() => onToggle(segment.id, chapter.index)}
           />
-        )) : [<ReadingRow key={segment.id} label={segment.label} bibleEdition={bibleEdition} section={segment.section}
+        )) : [<ReadingRow key={segment.id} label={segment.label} {...passageProps(segment.label)} section={segment.section}
           completed={Boolean(progress[segment.id])} disabled={disabled} pending={pendingReading === segment.id}
           detail={chapters?.[segment.id]?.some(chapter => chapter.completed) && !progress[segment.id]
             ? `Przeczytano ${chapters[segment.id].filter(chapter => chapter.completed).length} z ${chapters[segment.id].length} części` : undefined}
@@ -3339,7 +3427,7 @@ export function DayCard({
         {extraReading && (
           <ReadingRow
             label={extraReading.reading.label}
-            bibleEdition={bibleEdition}
+            {...passageProps(extraReading.reading.label)}
             section="Nadrabianie"
             completed={extraReading.completed}
             disabled={disabled || extraReading.disabled}
@@ -3362,7 +3450,7 @@ function ReadingRow({
   isExtra = false,
   pending = false,
   detail,
-  bibleEdition,
+  href, hint, onBibleOpened,
 }: {
   label: string;
   section: string;
@@ -3372,14 +3460,21 @@ function ReadingRow({
   isExtra?: boolean;
   pending?: boolean;
   detail?: string;
-  bibleEdition?: string;
+  href?: string;
+  hint?: ReactNode;
+  onBibleOpened: () => void;
 }) {
-  const href = bibleEdition && bibleLink(label, bibleEdition);
   const passage = <>
     {isExtra && <small><span className="reading-extra-label">
       <Icon name="plus" size={12} />{section} · 1 rozdział
     </span></small>}
-    {href ? <a href={href} target="_blank" rel="noopener noreferrer"><strong>{label}</strong></a> : <strong>{label}</strong>}
+    {href ? <a href={href} target="_blank" rel="noopener noreferrer" onClick={onBibleOpened}>
+      <strong>{label}</strong>
+      <svg aria-hidden="true" width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+        strokeWidth="1.55" strokeLinecap="round" strokeLinejoin="round" opacity="0.67">
+        <path d="M4 16 16 4M5 4h11v11" />
+      </svg>
+    </a> : <strong>{label}</strong>}
     {detail && <small>{detail}</small>}
   </>;
   const mark = (
@@ -3406,6 +3501,7 @@ function ReadingRow({
     <div className={`reading-entry ${completed ? "checked" : ""} ${isExtra ? "reading-extra" : ""}`}>
       {mark}
       <div>{passage}</div>
+      {hint}
     </div>
   ) : mark;
 }

@@ -2,7 +2,10 @@ import type { Group } from "../types";
 import type { CaptureResult, PostHog } from "posthog-js";
 import { installErrorTracking, sanitizeExceptionProperties, type ErrorSource } from "./error-tracking";
 
-type EventName = "$pageview" | "plan_opened" | "reading_progress_saved" | "reading_day_completed";
+const bibleEvents = ["bible_hint_shown", "bible_hint_dismissed", "bible_opened",
+  "bible_links_enabled", "bible_links_disabled", "bible_edition_changed"] as const;
+export type BibleEvent = typeof bibleEvents[number];
+type EventName = BibleEvent | "$pageview" | "plan_opened" | "reading_progress_saved" | "reading_day_completed";
 type Properties = Record<string, string | number | boolean>;
 
 let started = false;
@@ -31,7 +34,7 @@ function send(event: EventName, properties?: Properties) {
 }
 
 export function sanitizeAnalyticsEvent(event: CaptureResult | null): CaptureResult | null {
-  if (!event || !["$pageview", "plan_opened", "reading_progress_saved", "reading_day_completed", "$exception"].includes(event.event)) return null;
+  if (!event || ![...bibleEvents, "$pageview", "plan_opened", "reading_progress_saved", "reading_day_completed", "$exception"].includes(event.event)) return null;
   // Explicit, per-event property allowlists keep names, credentials, filenames,
   // invitation URLs and automatically supplied person properties out of events.
   const safe: Record<string, unknown> = {};
@@ -42,7 +45,7 @@ export function sanitizeAnalyticsEvent(event: CaptureResult | null): CaptureResu
     const exception = sanitizeExceptionProperties(event.properties);
     if (!exception) return null;
     Object.assign(safe, exception);
-  } else if (event.event !== "$pageview") {
+  } else if (event.event !== "$pageview" && !bibleEvents.some(name => name === event.event)) {
     const p = event.properties;
     if (typeof p.plan_id !== "string" || !uuid.test(p.plan_id) ||
       !Number.isSafeInteger(p.plan_version) || p.plan_version < 0 ||
@@ -80,6 +83,10 @@ export function captureAppException(error: unknown, source: ErrorSource) {
   }
   if (client) sendException(error, source);
   else if (pendingErrors.length < 20) pendingErrors.push({ error, source });
+}
+
+export function trackBibleEvent(group: Group, event: BibleEvent) {
+  if (planProperties(group)) send(event);
 }
 
 export function trackPlanOpened(group: Group) {

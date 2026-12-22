@@ -20,6 +20,12 @@ strony jest kolejnym otwarciem. Postęp liczymy dopiero po udanym zapisie konkre
 operacji tego urządzenia; nie przy zmianie optymistycznej, błędzie, odświeżeniu ani
 ponownym zapisie tej samej wartości.
 
+Linki do Biblii wysyłają tylko rodzaj działania, bez dodatkowych właściwości planu,
+rozdziału, adresu docelowego i przekładu. `bible_hint_shown` oznacza pojawienie się
+podpowiedzi w widoku (raz na montaż karty), `bible_hint_dismissed` jej ręczne zamknięcie,
+a `bible_opened` kliknięcie linku, bez potwierdzenia wczytania zewnętrznej strony.
+`bible_links_enabled`, `bible_links_disabled` i `bible_edition_changed` dotyczą zmian ustawień.
+
 Zdarzenia planu mają wyłącznie: osobne losowe `plan_id`, `plan_version` (początkowo 0),
 `plan_template` (`mcheyne_365`, `custom_csv`, `unknown`) i `analytics_schema: 2`.
 Zapis/ukończenie dodaje `day_number`, a zapis również `completed`. Typ podstawowy
