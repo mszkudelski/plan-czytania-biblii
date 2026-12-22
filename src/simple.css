@@ -2780,3 +2780,21 @@ body:has(.notification-card) .install-app-card { display: none; }
 @media (max-width: 570px) {
   .group-analytics-stats, .group-analytics-charts { grid-template-columns: minmax(0, 1fr); }
 }
+.group-analytics-controls button[aria-pressed="false"] {
+  color: var(--muted);
+  background: var(--paper);
+  border: 1px solid var(--border);
+}
+@media (max-width: 570px) {
+  .group-analytics-stats details p,
+  .group-analytics-stats .group-analytics-card:last-child details p {
+    position: static;
+    width: auto;
+    margin-top: 6px;
+    padding: 8px 0 0;
+    border: 0;
+    border-top: 1px solid var(--border);
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
