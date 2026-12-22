@@ -13,7 +13,7 @@ const access = ['backend.e2e.mjs', 'browser.e2e.mjs', 'identity.e2e.mjs', 'membe
 const rules = [
   { paths: ["src/PlanReplacement.tsx", "src/lib/plan-replacement.ts", "src/lib/plan-export.ts"], tests: [...reading, ...access, ...notifications, "plan-replacement.e2e.mjs"] },
   { paths: ['src/NotificationSettings.tsx', 'src/NotificationTestControls.tsx', 'src/ReminderPrompt.tsx', 'src/lib/notifications.ts', 'src/lib/push-client.ts', 'src/lib/install.ts', 'src/lib/reminder-time-save.ts', 'netlify/functions/_shared/notifications.ts', 'netlify/functions/reading-reminders.mts'], tests: notifications },
-  { paths: ['src/RecoveryPrompt.tsx', 'src/lib/recovery-prompt.ts', 'src/lib/recovery.ts', 'src/lib/reading-home.ts', 'src/lib/metrics.ts'], tests: reading },
+  { paths: ['src/RecoveryPrompt.tsx', 'src/lib/recovery-prompt.ts', 'src/lib/recovery.ts', 'src/lib/reading-home.ts', 'src/lib/metrics.ts', 'src/lib/bible-links.ts'], tests: reading },
   { paths: ['src/MemberAccessModal.tsx', 'src/GroupAccessSettings.tsx', 'src/lib/invite.ts', 'src/lib/access-recovery.ts', 'src/lib/name.ts'], tests: access },
   { paths: ['src/GroupAccessHint.tsx'], tests: ['group-access-hint.e2e.mjs', 'member-access.e2e.mjs', 'identity.e2e.mjs', visual] },
   { paths: ['src/ProfileSyncSetup.tsx', 'src/useProfileSync.ts', 'src/lib/profile-sync.ts', 'netlify/functions/_shared/profile-sync.ts'], tests: [...access, 'profile-sync.e2e.mjs', 'cleanup.e2e.mjs'] },

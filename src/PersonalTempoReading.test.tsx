@@ -61,7 +61,7 @@ it("migrates original legacy chapter keys before marking projected personal read
     await act(async () => completeImport());
     expect(g.chapterProgress?.m.s).toEqual([0, 2]); expect(g.progress.m.s).toBeUndefined();
     expect(localStorage.getItem(`${key}:chapters-synced-v1`)).toBe("1");
-    const reading = (label: string) => [...container.querySelectorAll<HTMLButtonElement>('.simple-readings button[aria-pressed]')].find(b => b.querySelector('strong')?.textContent === label);
+    const reading = (label: string) => [...container.querySelectorAll<HTMLButtonElement>('.simple-readings button[aria-pressed]')].find(b => b.getAttribute('aria-label') === `Zaznacz postęp · ${label}`);
     expect(reading("Rdz 1")?.getAttribute("aria-pressed")).toBe("true");
     expect(reading("Rdz 3")?.getAttribute("aria-pressed")).toBe("true");
     expect(reading("Rdz 2")?.getAttribute("aria-pressed")).toBe("false");

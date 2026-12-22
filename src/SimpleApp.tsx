@@ -1,3 +1,4 @@
+import { bibleEditionKey, bibleLink, editions, readBibleEdition } from "./lib/bible-links";
 import { personalGroup } from "./lib/personal-schedule";
 import ProfileSyncSetup from "./ProfileSyncSetup";
 import { setPlanHidden, useProfileSync } from "./useProfileSync";
@@ -1972,6 +1973,7 @@ export function Dashboard({
   settingsPlanName?: ReactNode;
   readingTitle?: ReactNode;
 }) {
+  const [bibleEdition, setBibleEdition] = useState(readBibleEdition);
   const [tab, updateTab] = useState<Tab>(readTab);
   const [settingsPage, setSettingsPage] = useState<SettingsPage>(initialSettingsPage ?? "overview");
   const [requestedReading, setRequestedReading] = useState<{ dayId: string }>();
@@ -2178,6 +2180,7 @@ export function Dashboard({
             active={tab === "today"}
             requestedReading={requestedReading}
             readingTitle={readingTitle}
+            bibleEdition={bibleEdition}
             member={member}
             onToggle={toggle}
             onError={setProgressError}
@@ -2215,6 +2218,11 @@ export function Dashboard({
             onProfileSync={onProfileSync}
             theme={theme}
             onThemeChange={onThemeChange}
+            bibleEdition={bibleEdition}
+            onBibleEditionChange={edition => {
+              setBibleEdition(edition);
+              try { localStorage.setItem(bibleEditionKey, edition); } catch { /* Keep the selection for this session. */ }
+            }}
             savingProgress={progressQueue.hasPending}
             onReplace={next => setGroup(progressQueue.replaceGroup(next))}
           />
@@ -2250,6 +2258,7 @@ export function TodayView({
   savingProgress = false,
   requestedReading,
   readingTitle,
+  bibleEdition,
 }: {
   group: Group;
   credentials: Credentials;
@@ -2262,6 +2271,7 @@ export function TodayView({
   savingProgress?: boolean;
   requestedReading?: { dayId: string };
   readingTitle?: ReactNode;
+  bibleEdition?: string;
 }) {
   const [recoveryDetailsOpen, setRecoveryDetailsOpen] = useState(false);
   const recoveryTrigger = useRef<HTMLButtonElement>(null);
@@ -2701,7 +2711,7 @@ export function TodayView({
       ) : null}
       {showReading && displayedDay && <section className="reading-focus" aria-label="Wybrane czytanie" tabIndex={-1}>
         <DayCard day={displayedDay} progress={displayedProgress} onToggle={toggleDisplayedSegment} restDay={home.restDay}
-          chapters={displayedChapters} splitChapters={splitChapters}
+          bibleEdition={bibleEdition} chapters={displayedChapters} splitChapters={splitChapters}
           pendingReading={finalReadingId} disabled={Boolean(finalReadingId)}
           header={<header className="reading-card-head">
             <time dateTime={displayedDay.date}>{new Intl.DateTimeFormat("pl-PL", { weekday: "short", day: "numeric", month: "long" }).format(new Date(`${displayedDay.date}T12:00:00`))}</time>
@@ -3046,7 +3056,7 @@ function SettingsRow({ label, note, icon, target, onClick, dialog, disabled, dan
 
 function SettingsView({
   credentials, group, member, onLeave, planPicker, planName, page: requestedPage, onNavigate, onRemove, onRoleChange, busyMember,
-  onProfileSync, theme, onThemeChange, savingProgress, onReplace,
+  onProfileSync, theme, onThemeChange, bibleEdition, onBibleEditionChange, savingProgress, onReplace,
 }: {
   credentials: Credentials;
   group: Group;
@@ -3062,6 +3072,8 @@ function SettingsView({
   onProfileSync?: () => void;
   theme: Theme;
   onThemeChange: (theme: Theme) => void;
+  bibleEdition: string;
+  onBibleEditionChange: (edition: string) => void;
   savingProgress: boolean;
   onReplace: (group: Group) => void;
 }) {
@@ -3112,6 +3124,11 @@ function SettingsView({
             <div className="settings-card settings-menu">
               <SettingsRow label={settingsTitles.days} note={tempo} icon="today" target="days" disabled={savingProgress} onClick={() => onNavigate("days")} />
               <SettingsRow label="Przypomnienia" note={reminderSummary} icon="bell" target="reminders" onClick={() => onNavigate("reminders")} />
+              <label className="settings-bible">Przekład Biblii
+                <select value={bibleEdition} onChange={event => onBibleEditionChange(event.target.value)}>
+                  {Object.entries(editions).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                </select>
+              </label>
             </div>
           </section>
           <section aria-labelledby="settings-access-title">
@@ -3275,6 +3292,7 @@ export function DayCard({
   disabled = false,
   chapters,
   splitChapters = false,
+  bibleEdition,
 }: {
   header?: ReactNode;
   restDay?: boolean;
@@ -3285,6 +3303,7 @@ export function DayCard({
   onToggle: (segmentId: string, chapterIndex?: number) => Promise<void>;
   chapters?: Record<string, { label: string; index: number; completed: boolean }[]>;
   splitChapters?: boolean;
+  bibleEdition?: string;
   extraReading?: {
     reading: RecoveryReading;
     completed: boolean;
@@ -3305,13 +3324,14 @@ export function DayCard({
           <ReadingRow
             key={`${segment.id}:${chapter.index}`}
             label={chapter.label}
+            bibleEdition={bibleEdition}
             section={segment.section}
             completed={chapter.completed}
             disabled={disabled}
             pending={pendingReading === segment.id || pendingReading === `${segment.id}:${chapter.index}`}
             onToggle={() => onToggle(segment.id, chapter.index)}
           />
-        )) : [<ReadingRow key={segment.id} label={segment.label} section={segment.section}
+        )) : [<ReadingRow key={segment.id} label={segment.label} bibleEdition={bibleEdition} section={segment.section}
           completed={Boolean(progress[segment.id])} disabled={disabled} pending={pendingReading === segment.id}
           detail={chapters?.[segment.id]?.some(chapter => chapter.completed) && !progress[segment.id]
             ? `Przeczytano ${chapters[segment.id].filter(chapter => chapter.completed).length} z ${chapters[segment.id].length} części` : undefined}
@@ -3319,6 +3339,7 @@ export function DayCard({
         {extraReading && (
           <ReadingRow
             label={extraReading.reading.label}
+            bibleEdition={bibleEdition}
             section="Nadrabianie"
             completed={extraReading.completed}
             disabled={disabled || extraReading.disabled}
@@ -3341,6 +3362,7 @@ function ReadingRow({
   isExtra = false,
   pending = false,
   detail,
+  bibleEdition,
 }: {
   label: string;
   section: string;
@@ -3350,10 +3372,20 @@ function ReadingRow({
   isExtra?: boolean;
   pending?: boolean;
   detail?: string;
+  bibleEdition?: string;
 }) {
-  return (
+  const href = bibleEdition && bibleLink(label, bibleEdition);
+  const passage = <>
+    {isExtra && <small><span className="reading-extra-label">
+      <Icon name="plus" size={12} />{section} · 1 rozdział
+    </span></small>}
+    {href ? <a href={href} target="_blank" rel="noopener noreferrer"><strong>{label}</strong></a> : <strong>{label}</strong>}
+    {detail && <small>{detail}</small>}
+  </>;
+  const mark = (
     <button
       type="button"
+      aria-label={href ? `Zaznacz postęp · ${label}` : undefined}
       className={`${completed ? "checked" : ""} ${isExtra ? "reading-extra" : ""}`}
       disabled={disabled}
       onClick={() => { void onToggle().catch(() => undefined); }}
@@ -3367,15 +3399,15 @@ function ReadingRow({
         {pending ? <span className="reading-row-spinner" role="status" aria-label="Zapisywanie dnia" />
           : completed && <Icon name="check" size={16} />}
       </span>
-      <span>
-        {isExtra && <small><span className="reading-extra-label">
-          <Icon name="plus" size={12} />{section} · 1 rozdział
-        </span></small>}
-        <strong>{label}</strong>
-        {detail && <small>{detail}</small>}
-      </span>
+      {!href && <span>{passage}</span>}
     </button>
   );
+  return href ? (
+    <div className={`reading-entry ${completed ? "checked" : ""} ${isExtra ? "reading-extra" : ""}`}>
+      {mark}
+      <div>{passage}</div>
+    </div>
+  ) : mark;
 }
 
 function InviteModal({

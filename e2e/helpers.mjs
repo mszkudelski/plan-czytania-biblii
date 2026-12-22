@@ -129,9 +129,9 @@ export async function openPlan(page, session, cache = {}) {
   }
   await expect(page.getByRole('heading', { name: session.group.name, exact: true })).toBeVisible();
 }
-export const reading = (page, label) => page.locator('.simple-readings button').filter({
+export const reading = (page, label) => page.locator('.simple-readings').getByRole('button', { name: `Zaznacz postęp · ${label}`, exact: true }).or(page.locator('.simple-readings button').filter({
   has: page.locator('strong', { hasText: new RegExp('^' + label.replace(/[.*+?^$\{\}()|[\]\\]/g, '\\$&') + '$') }),
-});
+}));
 export const extraReading = page => page.locator('.simple-readings button.reading-extra');
 export const tab = (page, name) => page.locator('nav:visible').getByRole('button', { name, exact: true });
 export async function openSettings(page, ...rows) {
