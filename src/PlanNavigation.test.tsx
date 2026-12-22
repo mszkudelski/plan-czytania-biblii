@@ -330,6 +330,11 @@ it("exposes the reading tools independently and keeps reflections with their fra
   expect(button("Zaznacz postęp · Rdz 1").getAttribute("aria-pressed")).toBe("false");
   await click(button("Ustawienia"));
   await click(button("Aplikacja"));
+  expect(container.querySelector(".bible-toggle")).toBeNull();
+  await click(button("Wróć do ustawień"));
+  expect(container.querySelector(".settings-bible")).toBeNull();
+  await click(button("Linki do Biblii"));
+  expect(container.querySelector(".settings-detail-title")?.textContent).toBe("Linki do Biblii");
   const edition = container.querySelector<HTMLSelectElement>(".settings-bible select")!;
   expect(edition.value).toBe("138");
   await act(async () => { edition.value = "2095"; edition.dispatchEvent(new Event("change", { bubbles: true })); });
@@ -343,7 +348,7 @@ it("exposes the reading tools independently and keeps reflections with their fra
   expect(passage()).toBeNull();
   expect(button("Rdz 1").getAttribute("aria-pressed")).toBe("false");
   await click(button("Ustawienia"));
-  await click(button("Aplikacja"));
+  await click(button("Linki do Biblii"));
   await click(links());
   expect(container.querySelector<HTMLSelectElement>(".settings-bible select")?.value).toBe("2095");
   await click(button("Czytaj"));

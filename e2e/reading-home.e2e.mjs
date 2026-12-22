@@ -785,7 +785,8 @@ test('a passage links directly to the chosen translation and the portion box sav
   await expect(passage).toBeVisible();
   await expect(hint).toHaveCount(0);
   await tab(page, 'Ustawienia').click();
-  await page.getByRole('button', { name: /^Aplikacja/ }).click();
+  await expect(page.getByRole('switch', { name: 'Otwieraj rozdziały w Biblii' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Linki do Biblii' }).click();
   await page.getByLabel('Przekład Biblii').selectOption('3490');
   const links = page.getByRole('switch', { name: 'Otwieraj rozdziały w Biblii' });
   await links.uncheck();
@@ -794,7 +795,7 @@ test('a passage links directly to the chosen translation and the portion box sav
   await expect(page.getByRole('button', { name: 'Rdz 1', exact: true })).toBeVisible();
   await expect(passage).toHaveCount(0);
   await tab(page, 'Ustawienia').click();
-  await page.getByRole('button', { name: /^Aplikacja/ }).click();
+  await page.getByRole('button', { name: 'Linki do Biblii' }).click();
   await links.check();
   await expect(page.getByLabel('Przekład Biblii')).toHaveValue('3490');
   await tab(page, 'Czytaj').click();

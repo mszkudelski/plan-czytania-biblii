@@ -1,5 +1,5 @@
 import { BibleSettings, PlanReadingTools, PortionCheckbox } from "./ReadingTools";
-import { bibleEditionKey, bibleLink, countEvent, defaultBibleEdition, readBibleEdition } from "./lib/reading-tools";
+import { editions, bibleEditionKey, bibleLink, countEvent, defaultBibleEdition, readBibleEdition } from "./lib/reading-tools";
 import { UxContext, useSwitches, useUx } from "./UxSwitches";
 import { AccessChecklist, AdminOverview, Community, MemberRow, type Shortcut } from "./GroupOverview";
 import { PlanFinish, ReturnChoices, StageNote } from "./ReadingStages";
@@ -2323,6 +2323,7 @@ export function Dashboard({
         )}
         {tab === "settings" && (
           <SettingsView
+            bibleSummary={linksEnabled ? editions[bibleEdition as keyof typeof editions] : "Wyłączone"}
             bibleSettings={values.bibleLinks ? <BibleSettings enabled={linksEnabled} onToggle={changeLinksEnabled}
               version={bibleEdition} onChange={changeBibleEdition} /> : undefined}
             credentials={credentials}
@@ -3210,7 +3211,7 @@ function GroupMembersSettings({ credentials, group, member, onRemove, onRoleChan
   );
 }
 
-type SettingsPage = "pause" | "overview" | "plan" | "days" | "reminders" | "access" | "transfer" | "recovery" | "logout" | "app" | "members" | "groupPlan";
+type SettingsPage = "pause" | "overview" | "plan" | "days" | "reminders" | "access" | "transfer" | "recovery" | "logout" | "app" | "bible" | "members" | "groupPlan";
 
 const settingsTitles: Record<Exclude<SettingsPage, "overview">, string> = {
   plan: "Informacje o planie",
@@ -3222,6 +3223,7 @@ const settingsTitles: Record<Exclude<SettingsPage, "overview">, string> = {
   recovery: "Odzyskiwanie dostępu",
   logout: "Wyloguj z tego planu",
   app: "Aplikacja",
+  bible: "Linki do Biblii",
   members: "Osoby i uprawnienia",
   groupPlan: "Plan grupy",
 };
@@ -3253,7 +3255,7 @@ function SettingsRow({ label, note, icon, target, onClick, dialog, disabled, dan
 
 function SettingsView({
   credentials, group, member, onLeave, planPicker, planName, page: requestedPage, onNavigate, onRemove, onRoleChange, busyMember,
-  onProfileSync, theme, onThemeChange, savingProgress, onReplace, bibleSettings,
+  onProfileSync, theme, onThemeChange, savingProgress, onReplace, bibleSettings, bibleSummary,
 }: {
   credentials: Credentials;
   group: Group;
@@ -3262,6 +3264,7 @@ function SettingsView({
   planPicker?: ReactNode;
   planName?: ReactNode;
   bibleSettings?: ReactNode;
+  bibleSummary: string;
   page: SettingsPage;
   onNavigate: (page: SettingsPage) => void;
   onRemove: (person: Member) => void;
@@ -3274,7 +3277,7 @@ function SettingsView({
   onReplace: (group: Group) => void;
 }) {
   const adminPage = requestedPage === "pause" || requestedPage === "groupPlan" || requestedPage === "members";
-  const page = adminPage && !member.isAdmin ? "overview" : requestedPage;
+  const page = (adminPage && !member.isAdmin) || (requestedPage === "bible" && !bibleSettings) ? "overview" : requestedPage;
   const account = useAccount();
   const onOverview = page === "overview";
   const parent = page === "transfer" || page === "recovery" || page === "logout" ? "access" : "overview";
@@ -3320,6 +3323,8 @@ function SettingsView({
             <h2 id="settings-reading-title">Moje czytanie</h2>
             <div className="settings-card settings-menu">
               <SettingsRow label={settingsTitles.days} note={tempo} icon="today" target="days" disabled={savingProgress} onClick={() => onNavigate("days")} />
+              {bibleSettings && <SettingsRow label={settingsTitles.bible} note={bibleSummary} icon="book"
+                target="bible" onClick={() => onNavigate("bible")} />}
               <SettingsRow label="Przypomnienia" note={reminderSummary} icon="bell" target="reminders" onClick={() => onNavigate("reminders")} />
             </div>
           </section>
@@ -3401,8 +3406,10 @@ function SettingsView({
             <button type="button" className="link-button" onClick={back}>Anuluj</button>
           </div>
         </section>}
-        {page === "app" && <section className="settings-card settings-app-options">
+        {page === "bible" && <section className="settings-card settings-app-options">
           {bibleSettings}
+        </section>}
+        {page === "app" && <section className="settings-card settings-app-options">
           <div role="group" aria-labelledby="settings-theme-label">
             <h3 id="settings-theme-label">Motyw</h3>
             <div className="simple-segmented settings-theme-options">
