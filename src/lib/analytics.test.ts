@@ -266,3 +266,20 @@ it("applies the exception allowlist before transmission and drops unexpected err
   for (const privateValue of ["Private name", "secret", "private CSV", "?invite", "context_line", "vars"]) expect(serialized).not.toContain(privateValue);
   expect(sanitizeAnalyticsEvent({ event: "$exception", properties: { $exception_list: [] } } as unknown as CaptureResult)).toBeNull();
 });
+
+it("reports Bible actions without plan, reading, edition or destination data", async () => {
+  const { trackBibleEvent, sanitizeAnalyticsEvent, count } = await tracker();
+  count.mockClear();
+  for (const event of ["bible_opened", "bible_hint_shown", "bible_hint_dismissed",
+    "bible_links_enabled", "bible_links_disabled", "bible_edition_changed"] as const) {
+    trackBibleEvent({ ...group(), analyticsDisabled: true }, event);
+    expect(count).not.toHaveBeenCalled();
+    trackBibleEvent(group(), event);
+    expect(count.mock.calls).toEqual([[event]]);
+    count.mockClear();
+    const clean = sanitizeAnalyticsEvent({ event, properties: { ...context, label: "Rdz 1", edition: "BT",
+      href: "https://example.org/private", $current_url: "https://example.org/private" } } as unknown as CaptureResult);
+    expect(clean?.event).toBe(event);
+    expect(JSON.stringify(clean?.properties)).not.toMatch(/Rdz|BT|private|plan_id|edition|href/);
+  }
+});

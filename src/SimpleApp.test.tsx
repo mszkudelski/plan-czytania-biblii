@@ -27,6 +27,15 @@ function render(group: Group, today = TODAY) {
     header={<header><time>{day.date}</time></header>} />);
 }
 
+it("adds a small decorative arrow only to linked passages", () => {
+  const day = plan().planDays[0];
+  const html = renderToStaticMarkup(<DayCard day={day} progress={{}} bibleEdition="138"
+    onToggle={async () => undefined} header={null} />);
+  expect(html).toContain('aria-hidden="true" width="12" height="12"');
+  expect(html).toContain("https://www.bible.com/pl/bible/138/GEN.1");
+  expect(render(plan())).not.toContain("<svg");
+});
+
 describe("rest-day hint inside the existing reading card", () => {
   it("keeps earlier unread reading directly editable and places the hint below its original date", () => {
     const group = plan();

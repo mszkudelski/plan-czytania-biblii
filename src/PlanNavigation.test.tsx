@@ -197,3 +197,24 @@ it("offers the title dropdown only when another plan is available", async () => 
   expect(onSelect).toHaveBeenCalledWith(other);
   expect(trigger.getAttribute("aria-expanded")).toBe("false");
 });
+
+it("shows one hint on the first valid passage and keeps link activation separate from progress", async () => {
+  const { DayCard } = await import("./SimpleApp");
+  const track = vi.fn(), toggle = vi.fn();
+  const day = { id: "d", index: 0, date: today, title: "", segments: ["Wstęp", "Rdz 1", "Mt 1"]
+    .map((label, i) => ({ id: String(i), label, section: "Biblia" })) };
+  const show = () => act(async () => root.render(<DayCard day={day} progress={{}} bibleEdition="BT"
+    onToggle={toggle} onBibleEvent={track} />));
+  await show();
+  await show();
+  expect(container.querySelectorAll(".bible-hint")).toHaveLength(1);
+  expect(container.querySelector(".bible-hint")?.textContent).toContain("„Rdz 1”");
+  expect(container.querySelector(".bible-hint")?.textContent).toContain("DEON");
+  const link = container.querySelectorAll("a")[1];
+  link.addEventListener("click", event => event.preventDefault());
+  await click(link);
+  expect(track.mock.calls).toEqual([["bible_hint_shown"], ["bible_opened"]]);
+  expect(toggle).not.toHaveBeenCalled();
+  expect(container.querySelector(".bible-hint")).toBeNull();
+  expect(localStorage.getItem("reading-bible-hint-dismissed")).toBe("1");
+});
