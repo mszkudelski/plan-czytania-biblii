@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures.mjs';
 import {
   enableRecovery, expectWeek, createPlan, createParallelPlan, openPlan, saveProgress, expectSaved, readGroup, reading,
-  extraReading, browseReading, tab, recoveryKey, TODAY, NOW, holdNextProgress, progressPath,
+  extraReading, extraReadingRow, browseReading, tab, recoveryKey, TODAY, NOW, holdNextProgress, progressPath,
 } from './helpers.mjs';
 
 test('standard reading is optimistic, saves to backend and survives reload', async ({ page, request }) => {
@@ -111,7 +111,7 @@ test('recovery starts at personal progress and adds only one extra row', async (
   await expect(page.locator('.simple-readings button')).toHaveCount(3);
   await expect(reading(page, 'Rdz 1')).toHaveAttribute('aria-pressed', 'true');
   await expect(reading(page, 'Mt 1')).toHaveAttribute('aria-pressed', 'false');
-  await expect(extraReading(page)).toContainText('Rdz 2');
+  await expect(extraReadingRow(page)).toContainText('Rdz 2');
   await expect(extraReading(page)).toBeDisabled();
   await reading(page, 'Mt 1').click();
   await expect(extraReading(page)).toBeEnabled();
@@ -119,7 +119,7 @@ test('recovery starts at personal progress and adds only one extra row', async (
   await expect(extraReading(page)).toHaveAttribute('aria-pressed', 'true');
   await expectSaved(request, session, ['s0', 's1', 's2']);
   await page.reload();
-  await expect(extraReading(page)).toContainText('Rdz 2');
+  await expect(extraReadingRow(page)).toContainText('Rdz 2');
   await expect(extraReading(page)).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.simple-readings button')).toHaveCount(3);
   await extraReading(page).click();
@@ -138,7 +138,7 @@ test('reload after backend commit preserves the extra while its response is pend
     [recoveryKey(session)]: TODAY,
     [recoveryKey(session) + ':ordered:' + TODAY + ':day']: 'd0',
   });
-  await expect(extraReading(page)).toContainText('Rdz 2');
+  await expect(extraReadingRow(page)).toContainText('Rdz 2');
   let release;
   let committed;
   const gate = new Promise(resolve => { release = resolve; });
@@ -156,11 +156,11 @@ test('reload after backend commit preserves the extra while its response is pend
     expect(await saved).toBe(200);
     await expectSaved(request, session, ['s0', 's1', 's2']);
     await page.reload();
-    await expect(extraReading(page)).toContainText('Rdz 2');
+    await expect(extraReadingRow(page)).toContainText('Rdz 2');
     await expect(extraReading(page)).toHaveAttribute('aria-pressed', 'true');
   } finally { release(); }
   await page.reload();
-  await expect(extraReading(page)).toContainText('Rdz 2');
+  await expect(extraReadingRow(page)).toContainText('Rdz 2');
   await expect(extraReading(page)).toHaveAttribute('aria-pressed', 'true');
   await expectSaved(request, session, ['s0', 's1', 's2']);
 });
@@ -225,7 +225,7 @@ test('partial extra chapter persists on the server; tomorrow resumes remaining c
   await reading(page, 'Mt 1').click();
   await expectSaved(request, session, ['s0', 's1']);
   await extraReading(page).click();
-  await expect(extraReading(page)).toContainText('Rdz 2');
+  await expect(extraReadingRow(page)).toContainText('Rdz 2');
   await expect(extraReading(page)).toHaveAttribute('aria-pressed', 'true');
   await expectSaved(request, session, ['s0', 's1']); // No whole segment completed yet.
   await expect.poll(async () => (await readGroup(request, session)).chapterProgress?.[session.credentials.memberId]?.s2).toEqual([0]);
@@ -235,7 +235,7 @@ test('partial extra chapter persists on the server; tomorrow resumes remaining c
   await page.reload();
   await expect(reading(page, 'Rdz 3')).toHaveAttribute('aria-pressed', 'false');
   await expect(reading(page, 'Rdz 4')).toHaveAttribute('aria-pressed', 'false');
-  await expect(extraReading(page)).toContainText('Rdz 5');
+  await expect(extraReadingRow(page)).toContainText('Rdz 5');
   await expect(extraReading(page)).toBeDisabled();
   await reading(page, 'Rdz 3').click();
   await expectSaved(request, session, ['s0', 's1', 's2']);
@@ -258,7 +258,7 @@ test('stale recovery anchor and unfinished extra cannot skip earlier progress', 
   });
   await expect(reading(page, 'Rdz 1')).toBeVisible();
   await expect(reading(page, 'Mt 1')).toBeVisible();
-  await expect(extraReading(page)).toContainText('Rdz 2');
+  await expect(extraReadingRow(page)).toContainText('Rdz 2');
 });
 
 test('normal partial reading keeps its label and date when checked and unchecked', async ({ page, request }) => {
@@ -286,7 +286,7 @@ test('invalid and null recovery cache do not break reading', async ({ page, requ
     [key + ':ordered:' + TODAY]: '{broken json',
   });
   await expect(reading(page, 'Rdz 1')).toBeVisible();
-  await expect(extraReading(page)).toContainText('Rdz 2');
+  await expect(extraReadingRow(page)).toContainText('Rdz 2');
 });
 
 test('saved forecast rows keep their assigned date after reload and ordinary unchecks do not reappear', async ({ page, request }) => {
@@ -322,7 +322,7 @@ test('recovery waits for real session progress before freezing a stale cached po
     expect(await page.evaluate(key => localStorage.getItem(key), recoveryKey(session) + ':ordered:' + TODAY + ':portion-v3')).toBeNull();
   } finally { release(); }
   await expect(reading(page, 'Rdz 4')).toBeVisible();
-  await expect(extraReading(page)).toContainText('Rdz 5');
+  await expect(extraReadingRow(page)).toContainText('Rdz 5');
   await expectSaved(request, session, ['s0', 's1', 's2']);
 });
 
@@ -356,7 +356,7 @@ test('recovery advances at midnight without reloading the page', async ({ page, 
   await expect.poll(async () => (await readGroup(request, session)).chapterProgress?.[session.credentials.memberId]?.s2).toEqual([0]);
   await page.clock.fastForward('12:00:01');
   await expect(reading(page, 'Rdz 3')).toBeVisible();
-  await expect(extraReading(page)).toContainText('Rdz 5');
+  await expect(extraReadingRow(page)).toContainText('Rdz 5');
   await expect(extraReading(page)).toHaveAttribute('aria-pressed', 'false');
 });
 
@@ -370,12 +370,12 @@ test('future recovery days assume prior extras without saving assumed progress',
   const dates = switcher;
   await expect(dates).toHaveAttribute('data-reading-count', '3');
   await expect(dates).toHaveAttribute('data-selected-index', '0');
-  await expect(extraReading(page)).toContainText('Rdz 2');
+  await expect(extraReadingRow(page)).toContainText('Rdz 2');
   await expect(page.getByRole('button', { name: 'Poprzednie', exact: true })).toBeDisabled();
 
   await page.getByRole('button', { name: 'Następne', exact: true }).click();
   await expect(reading(page, 'Rdz 4')).toHaveAttribute('aria-pressed', 'false');
-  await expect(extraReading(page)).toContainText('Rdz 5');
+  await expect(extraReadingRow(page)).toContainText('Rdz 5');
   await expect(extraReading(page)).toHaveAttribute('aria-pressed', 'false');
   await expect(extraReading(page)).toBeDisabled();
   await expect(reading(page, 'Rdz 2')).toHaveCount(0);
@@ -398,7 +398,7 @@ test('future recovery days assume prior extras without saving assumed progress',
   await browseReading(page, 0);
   await expect(reading(page, 'Rdz 1')).toHaveAttribute('aria-pressed', 'false');
   await expect(reading(page, 'Mt 1')).toHaveAttribute('aria-pressed', 'false');
-  await expect(extraReading(page)).toContainText('Rdz 2');
+  await expect(extraReadingRow(page)).toContainText('Rdz 2');
   await expect(extraReading(page)).toHaveAttribute('aria-pressed', 'false');
   expect(await page.evaluate(key => localStorage.getItem(key), recoveryKey(session) + ':ordered:' + TODAY + ':day')).toBe('d0');
 
@@ -441,7 +441,7 @@ test('failed rapid future toggles do not restore an earlier optimistic chapter',
   await expectSaved(request, session, ['s3']);
   await expect(reading(page, 'Rdz 4')).toHaveAttribute('aria-pressed', 'true');
   await browseReading(page, 0);
-  await expect(extraReading(page)).toContainText('Rdz 2');
+  await expect(extraReadingRow(page)).toContainText('Rdz 2');
   await expect(reading(page, 'Rdz 1')).toHaveAttribute('aria-pressed', 'false');
   await expectSaved(request, session, ['s3']);
 });
@@ -454,7 +454,7 @@ test('future partial ranges can be checked without completing assumed earlier ch
   await page.getByRole('button', { name: 'Następne', exact: true }).click();
   await expect(reading(page, 'Rdz 3')).toHaveAttribute('aria-pressed', 'false');
   await expect(reading(page, 'Rdz 4')).toHaveAttribute('aria-pressed', 'false');
-  await expect(extraReading(page)).toContainText('Rdz 5');
+  await expect(extraReadingRow(page)).toContainText('Rdz 5');
   await expect(reading(page, 'Rdz 3')).toBeEnabled();
   await reading(page, 'Rdz 3').click();
   await expect(reading(page, 'Rdz 3')).toHaveAttribute('aria-pressed', 'true');
@@ -467,10 +467,10 @@ test('future partial ranges can be checked without completing assumed earlier ch
   await expectSaved(request, session, ['s3', 's4']);
 
   await page.getByRole('button', { name: 'Poprzednie', exact: true }).click();
-  await expect(extraReading(page)).toContainText('Rdz 2');
+  await expect(extraReadingRow(page)).toContainText('Rdz 2');
   await expect(extraReading(page)).toHaveAttribute('aria-pressed', 'false');
   await page.reload();
-  await expect(extraReading(page)).toContainText('Rdz 2');
+  await expect(extraReadingRow(page)).toContainText('Rdz 2');
   await expect(extraReading(page)).toHaveAttribute('aria-pressed', 'false');
   await reading(page, 'Rdz 1').click();
   await reading(page, 'Mt 1').click();
@@ -478,7 +478,7 @@ test('future partial ranges can be checked without completing assumed earlier ch
   await expectSaved(request, session, ['s0', 's1', 's2', 's3', 's4']);
   await expect(extraReading(page)).toHaveAttribute('aria-pressed', 'true');
   await page.reload();
-  await expect(extraReading(page)).toContainText('Rdz 2');
+  await expect(extraReadingRow(page)).toContainText('Rdz 2');
   await expect(extraReading(page)).toHaveAttribute('aria-pressed', 'true');
   await expectSaved(request, session, ['s0', 's1', 's2', 's3', 's4']);
 });
@@ -497,9 +497,9 @@ test('projected navigation respects partial chapters and reload returns to today
   await page.getByRole('button', { name: 'Następne', exact: true }).click();
   await expect(reading(page, 'Rdz 3')).toBeVisible();
   await expect(reading(page, 'Rdz 4')).toBeVisible();
-  await expect(extraReading(page)).toContainText('Rdz 5');
+  await expect(extraReadingRow(page)).toContainText('Rdz 5');
   await page.getByRole('button', { name: 'Poprzednie', exact: true }).click();
-  await expect(extraReading(page)).toContainText('Rdz 2');
+  await expect(extraReadingRow(page)).toContainText('Rdz 2');
   await expect(extraReading(page)).toHaveAttribute('aria-pressed', 'true');
 
   await browseReading(page, 'last');
@@ -553,21 +553,21 @@ test('completed recovery portion keeps its one extra and advances only through d
   await expectWeek(page, `${Math.min(2, weeklyGoal)} z ${weeklyGoal} czytań`);
   await expect(reading(page, 'Rdz 1')).toHaveAttribute('aria-pressed', 'true');
   await expect(reading(page, 'Mt 1')).toHaveAttribute('aria-pressed', 'true');
-  await expect(extraReading(page)).toContainText('Rdz 2');
+  await expect(extraReadingRow(page)).toContainText('Rdz 2');
   await expect(extraReading(page)).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.reading-finished')).toHaveText('Przeczytane');
   await expect(page.locator('.reading-navigation')).toHaveAttribute('data-selected-index', '0');
 
   await page.getByRole('button', { name: 'Następne', exact: true }).click();
   await expect(reading(page, 'Rdz 4')).toHaveAttribute('aria-pressed', 'false');
-  await expect(extraReading(page)).toContainText('Rdz 5');
+  await expect(extraReadingRow(page)).toContainText('Rdz 5');
   await reading(page, 'Rdz 4').click();
   await expectSaved(request, session, ['s0', 's1', 's2', 's3']);
   await expect(reading(page, 'Rdz 4')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.reading-navigation')).toHaveAttribute('data-selected-index', '1');
 
   await browseReading(page, 0);
-  await expect(extraReading(page)).toContainText('Rdz 2');
+  await expect(extraReadingRow(page)).toContainText('Rdz 2');
   await expect(extraReading(page)).toHaveAttribute('aria-pressed', 'true');
   expect(await page.evaluate(key => localStorage.getItem(key), recoveryKey(session) + ':ordered:' + TODAY + ':day')).toBe('d0');
 });
@@ -577,11 +577,11 @@ test('ten days behind with three streams catches up after thirty extras, without
   await openPlan(page, session);
   await enableRecovery(page);
   await expect(page.locator('.simple-readings button')).toHaveCount(4);
-  await expect(extraReading(page)).toContainText('Rdz 2');
+  await expect(extraReadingRow(page)).toContainText('Rdz 2');
   await page.getByRole('button', { name: 'Następne', exact: true }).click();
-  await expect(extraReading(page)).toContainText('Mt 3');
+  await expect(extraReadingRow(page)).toContainText('Mt 3');
   await page.getByRole('button', { name: 'Następne', exact: true }).click();
-  await expect(extraReading(page)).toContainText('Ps 4');
+  await expect(extraReadingRow(page)).toContainText('Ps 4');
   for (let index = 2; index < 29; index++) {
     await page.getByRole('button', { name: 'Następne', exact: true }).click();
   }
@@ -611,7 +611,7 @@ test('real daily writes rotate recovery across all streams and keep the full nor
       : [['Rdz 4', 'p3s0'], ['Mt 4', 'p3s1'], ['Ps 3', 'p2s2']];
     const extra = [['Rdz 2', 'p1s0'], ['Mt 3', 'p2s1'], ['Ps 4', 'p3s2']][day];
     await expect(page.locator('.simple-readings button')).toHaveCount(4);
-    await expect(extraReading(page)).toContainText(extra[0]);
+    await expect(extraReadingRow(page)).toContainText(extra[0]);
     await expect(extraReading(page)).toBeDisabled();
     for (const [label, id] of base) {
       await reading(page, label).click(); expected.push(id);
@@ -622,12 +622,12 @@ test('real daily writes rotate recovery across all streams and keep the full nor
     await page.reload();
     await expect(page.locator('.simple-readings button')).toHaveCount(4);
     for (const [label] of base) await expect(reading(page, label)).toHaveAttribute('aria-pressed', 'true');
-    await expect(extraReading(page)).toContainText(extra[0]);
+    await expect(extraReadingRow(page)).toContainText(extra[0]);
     await expect(extraReading(page)).toHaveAttribute('aria-pressed', 'true');
     await page.clock.setSystemTime(new Date(NOW.getTime() + (day + 1) * 86400000));
     await page.reload();
   }
-  await expect(extraReading(page)).toContainText('Rdz 6');
+  await expect(extraReadingRow(page)).toContainText('Rdz 6');
   await expect(reading(page, 'Rdz 5')).toHaveAttribute('aria-pressed', 'false');
   await expect(reading(page, 'Mt 5')).toHaveAttribute('aria-pressed', 'false');
   await expect(reading(page, 'Ps 5')).toHaveAttribute('aria-pressed', 'false');
