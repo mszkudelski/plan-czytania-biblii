@@ -1,3 +1,4 @@
+import { GroupAnalytics } from "./GroupAnalytics";
 import { bibleEditionKey, bibleLink, editions, readBibleEdition } from "./lib/bible-links";
 import { personalGroup } from "./lib/personal-schedule";
 import ProfileSyncSetup from "./ProfileSyncSetup";
@@ -8,7 +9,7 @@ import { projectPersonalTempo } from "./lib/personal-tempo";
 import { readingChapters } from "./lib/reading-parts";
 import { groupStartDay, initialRecoveryStart, skippedSegmentIds, type ReadingStartChoice } from "./lib/personal-schedule";
 import PlanReplacement from "./PlanReplacement";
-import { trackBibleEvent, type BibleEvent, trackPlanOpened, trackSavedReading } from "./lib/analytics";
+import { trackGroupAnalytics, trackBibleEvent, type BibleEvent, trackPlanOpened, trackSavedReading } from "./lib/analytics";
 import { downloadPlanCsv } from "./lib/plan-export";
 import Onboarding, { useOnboarding, usePromptOffer } from "./Onboarding";
 import ReminderPrompt from "./ReminderPrompt";
@@ -2866,6 +2867,7 @@ function GroupView({ group, member, onInvite }: {
   member: Member;
   onInvite: () => void;
 }) {
+  const [analyticsOpen, setAnalyticsOpen] = useState(false);
   const today = todayIso();
   const ranking = group.members
     .map((person) => ({
@@ -2893,6 +2895,14 @@ function GroupView({ group, member, onInvite }: {
           ) : undefined
         }
       />
+      {member.isAdmin && <div className="group-analytics-controls group-analytics-nav" role="group" aria-label="Widoki grupy">
+        <button type="button" className="small-button" aria-pressed={!analyticsOpen} onClick={() => setAnalyticsOpen(false)}>Uczestnicy</button>
+        <button type="button" className="small-button" aria-pressed={analyticsOpen} onClick={() => {
+          if (!analyticsOpen) trackGroupAnalytics(group, "open");
+          setAnalyticsOpen(true);
+        }}>Analityka</button>
+      </div>}
+      {member.isAdmin && analyticsOpen ? <GroupAnalytics group={group} today={today} /> : (
       <section className="simple-list" aria-label="Postęp grupy">
         {ranking.map((person, index) => (
           <MemberRow key={person.id} group={group} member={member} person={person} today={today}>
@@ -2922,7 +2932,7 @@ function GroupView({ group, member, onInvite }: {
             </div>
           </MemberRow>
         ))}
-      </section>
+      </section>)}
     </>
   );
 }

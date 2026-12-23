@@ -55,6 +55,16 @@ sieci nie blokują aplikacji; brakujących zdarzeń nie odtwarzamy.
 
 Instrukcja SDK: https://posthog.com/docs/libraries/react
 
+### Analityka grupy
+
+Administrator planu otwiera **Grupa → Analityka**. Aktywność za 7 lub 30 dni liczymy
+na podstawie daty zapisu fragmentów nadal oznaczonych jako przeczytane. Średni
+postęp obejmuje wszystkich aktualnych uczestników i wszystkie fragmenty bieżącego planu.
+
+`group_analytics_used` rejestruje otwarcie widoku i objaśnień oraz wybór okresu,
+kategorii tempa lub słupka. Poza metadanymi planu wysyła wyłącznie dozwolone wartości
+`action` i `option`. Wybór słupka nie wysyła daty ani liczby zapisów.
+
 ### Śledzenie błędów
 
 PostHog Error Tracking odbiera `$exception` dla błędów JavaScript (`error`),
